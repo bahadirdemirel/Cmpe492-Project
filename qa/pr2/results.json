@@ -1,0 +1,122 @@
+{
+  "testedAt": "2026-10-21T07:34:36.546Z",
+  "username": "pr2qa_1792568074193",
+  "wallet": "0xd6fb9B6Dbe7E9E7fe26D4489141Cdc40335106Ca",
+  "playId": 2,
+  "transaction": "0x72ed60ef0ab476f4704f6a6e93d69d89d2249671fa65f91a0897e1de6fd0c7d2",
+  "results": [
+    {
+      "name": "Health endpoint is public",
+      "status": "PASS"
+    },
+    {
+      "name": "Anonymous library access is denied",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid token is denied",
+      "status": "PASS"
+    },
+    {
+      "name": "Frontend origin receives CORS permission",
+      "status": "PASS"
+    },
+    {
+      "name": "Unapproved origin receives no CORS permission",
+      "status": "PASS"
+    },
+    {
+      "name": "Registration rejects weak passwords",
+      "status": "PASS"
+    },
+    {
+      "name": "Registration creates a session without exposing password",
+      "status": "PASS"
+    },
+    {
+      "name": "Duplicate usernames are rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "Wrong login password is rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "Valid login returns a working token",
+      "status": "PASS"
+    },
+    {
+      "name": "Library contains tracks and no public audio paths",
+      "status": "PASS"
+    },
+    {
+      "name": "Unknown track returns 404",
+      "status": "PASS"
+    },
+    {
+      "name": "Anonymous user cannot reserve a play",
+      "status": "PASS"
+    },
+    {
+      "name": "Reserve a play with a bytes32 identifier",
+      "status": "PASS"
+    },
+    {
+      "name": "Malformed transaction hash is rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "Unknown transaction is rejected by the real RPC",
+      "status": "PASS"
+    },
+    {
+      "name": "Unpaid stream without a signed token is denied",
+      "status": "PASS"
+    },
+    {
+      "name": "Wallet without JUKE cannot pay",
+      "status": "PASS"
+    },
+    {
+      "name": "Faucet mints exactly 1000 JUKE",
+      "status": "PASS"
+    },
+    {
+      "name": "Second faucet claim is rejected during cooldown",
+      "status": "PASS"
+    },
+    {
+      "name": "Real paid play burns exactly 0.001 JUKE",
+      "status": "PASS"
+    },
+    {
+      "name": "Django verifies the real on-chain receipt",
+      "status": "PASS"
+    },
+    {
+      "name": "Paid audio stream returns nonempty audio",
+      "status": "PASS"
+    },
+    {
+      "name": "A paid stream URL cannot be replayed (one-payment-one-listen requirement)",
+      "status": "FAIL",
+      "detail": "The same signed URL returned the entire identical audio a second time without payment"
+    },
+    {
+      "name": "Tampered stream token is rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "Repeat confirmation is rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "Transaction cannot be reused for another play",
+      "status": "PASS"
+    },
+    {
+      "name": "Logout invalidates the server token",
+      "status": "PASS"
+    }
+  ]
+}
