@@ -117,6 +117,17 @@ How a paid play works:
 
 Audio files are never served publicly, so a song can't be fetched without a verified payment.
 
+## Mobile app (React Native)
+
+`mobile/` contains the Android and iOS client, built with React Native and Expo.
+It mirrors the web app's login, registration, music library, light/dark styling,
+JukeCoin faucet, 0.001 JUKE payments, verification retry, and player.
+It uses the same Django API and deployed JukeCoin contract. Wallet connections
+use MetaMask Mobile through WalletConnect instead of a browser extension.
+
+See [mobile/README.md](mobile/README.md) for setup, local network addresses,
+the WalletConnect project ID, and native build commands.
+
 ## Adding music
 
 1. Copy audio files (`mp3`, `wav`, `ogg`, `flac`, `m4a`, `aac`) into `backend/media/music/`. Subfolders are fine.
