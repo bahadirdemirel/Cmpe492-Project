@@ -4,9 +4,9 @@ import { network } from 'hardhat';
 const { ethers, networkHelpers } = await network.create();
 
 describe('CommunityJukebox wallet payments and timed voting', function () {
-  async function setup(window = 600, cooldown = 1) {
+  async function setup(window = 600) {
     const [creator, alice, bob, keeper] = await ethers.getSigners();
-    const box = await ethers.deployContract('CommunityJukebox', [window, cooldown]);
+    const box = await ethers.deployContract('CommunityJukebox', [window]);
     for (const signer of [creator, alice, bob]) await box.connect(signer).claimTokens();
     return { box, creator, alice, bob, keeper };
   }
@@ -43,6 +43,39 @@ describe('CommunityJukebox wallet payments and timed voting', function () {
     expect(await box.totalSupply()).to.equal(supply);
     expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
     await expect(box.connect(alice).listen(id, listenId)).to.be.revertedWithCustomError(box, 'InvalidListen');
+  });
+
+  it('registers a Suno source and playable audio in one wallet payment, then broadcasts it normally', async function () {
+    const { box, creator, alice } = await setup();
+    const source = 'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017';
+    const audio = 'https://audio.example/authorized-suno-export.mp3';
+    await expect(box.registerSunoSong(source, audio, 'Suno song', 'Creator', 192000)).to.emit(box, 'SunoSongRegistered')
+      .withArgs(1, creator.address, source);
+    expect(await box.supportsSunoImport()).to.equal(true);
+    expect(await box.sunoSource(1)).to.equal(source);
+    expect((await box.getSong(1)).url).to.equal(audio);
+    expect(await box.balanceOf(creator.address)).to.equal(ethers.parseEther('999.99'));
+    const before = await box.balanceOf(creator.address);
+    await box.connect(alice).listen(1, ethers.id('suno-listen'));
+    expect(await box.balanceOf(creator.address)).to.equal(before + ethers.parseEther('0.001'));
+    await box.connect(alice).vote(1, 1, 3);
+    await endRound(box);
+    await box.finalizeRound(1);
+    expect((await box.getRound(1))[2]).to.deep.equal([1n]);
+    expect((await box.getBroadcast())[0]).to.equal(1n);
+    await box.processPayouts(1, 64);
+    expect(await box.balanceOf(creator.address)).to.equal(before + ethers.parseEther('0.004'));
+  });
+
+  it('rejects malformed Suno provenance and rolls back failed registration without charging JUKE', async function () {
+    const { box, creator } = await setup();
+    for (const source of ['https://suno.com/s/ENNq4omguiJ3QSGb', 'https://evil.test/song/8ef28503-54d3-4d9d-bced-e3c4c3234017',
+      'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c323401X', 'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017?x=1']) {
+      await expect(box.registerSunoSong(source, 'https://audio.example/song.mp3', 'Bad', '', 1000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
+    }
+    await expect(box.registerSunoSong('https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017', 'file:///song.mp3', 'Bad', '', 1000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
+    expect(await box.balanceOf(creator.address)).to.equal(ethers.parseEther('1000'));
+    expect(await box.songCount()).to.equal(0n);
   });
 
   it('allows repeated multi-vote purchases funded directly by the voter wallet', async function () {
@@ -231,40 +264,51 @@ describe('CommunityJukebox wallet payments and timed voting', function () {
     expect((await box.getRound(1))[0]).to.have.length(0);
   });
 
-  it('enforces a configurable recent-selection cooldown for direct and delegated votes', async function () {
-    const { box, alice, bob } = await setup(600, 1);
+  it('accepts direct and delegated votes for the same song in consecutive playing slots', async function () {
+    const { box, creator, alice, bob } = await setup();
     const id = await song(box);
+    const creatorBefore = await box.balanceOf(creator.address);
     await box.connect(alice).setVotingDelegate(bob.address, 3, 3);
-    await box.connect(alice).vote(1, id, 1);
+    await box.connect(alice).vote(1, id, 2);
     await endRound(box);
     await box.finalizeRound(1);
-    await expect(box.connect(alice).vote(2, id, 1)).to.be.revertedWithCustomError(box, 'SongCoolingDown').withArgs(3);
-    await expect(box.connect(bob).voteFor(alice.address, 2, id, 1)).to.be.revertedWithCustomError(box, 'SongCoolingDown');
-    expect(await box.delegatedSpent(2, alice.address)).to.equal(0n);
+    await box.processPayouts(1, 64);
+    expect((await box.getBroadcast())[0]).to.equal(BigInt(id));
+    expect((await box.getBroadcast())[4]).to.equal(true);
+    await box.connect(alice).vote(2, id, 1);
+    await box.connect(bob).voteFor(alice.address, 2, id, 2);
+    expect(await box.voteCount(2, id)).to.equal(3n);
+    expect(await box.delegatedSpent(2, alice.address)).to.equal(2n);
     await endRound(box, 2);
     await box.finalizeRound(2);
-    await box.connect(bob).voteFor(alice.address, 3, id, 2);
-    expect(await box.voteCount(3, id)).to.equal(2n);
-    const { box: disabled } = await setup(600, 0);
-    const other = await song(disabled);
-    await disabled.vote(1, other, 1);
-    await endRound(disabled);
-    await disabled.finalizeRound(1);
-    await disabled.vote(2, other, 1);
+    await box.processPayouts(2, 64);
+    expect((await box.getRound(1))[2]).to.deep.equal([BigInt(id)]);
+    expect((await box.getRound(2))[2]).to.deep.equal([BigInt(id)]);
+    expect((await box.getBroadcast())[0]).to.equal(BigInt(id));
+    expect((await box.getBroadcast())[3]).to.equal(2n);
+    expect((await box.getBroadcast())[4]).to.equal(true);
+    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + ethers.parseEther('0.005'));
+    expect(await box.balanceOf(alice.address)).to.equal(ethers.parseEther('999.995'));
+    expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
   });
 
-  it('refunds votes bought before a late previous-round finalization activates cooldown', async function () {
-    const { box, alice, bob } = await setup();
+  it('keeps consecutive-round votes eligible when previous finalization is delayed', async function () {
+    const { box, creator, alice, bob } = await setup();
     const id = await song(box);
+    const creatorBefore = await box.balanceOf(creator.address);
     await box.connect(alice).vote(1, id, 2);
     await endRound(box);
     await box.connect(bob).vote(2, id, 3);
     await box.finalizeRound(1);
     await endRound(box, 2);
     await box.finalizeRound(2);
-    expect((await box.getRound(2))[2]).to.have.length(0);
+    expect((await box.getRound(1))[2]).to.deep.equal([BigInt(id)]);
+    expect((await box.getRound(2))[2]).to.deep.equal([BigInt(id)]);
+    await box.processPayouts(1, 64);
     await box.processPayouts(2, 64);
-    expect(await box.balanceOf(bob.address)).to.equal(ethers.parseEther('1000'));
+    expect(await box.balanceOf(bob.address)).to.equal(ethers.parseEther('999.997'));
+    expect(await box.refunded(2, id, bob.address)).to.equal(false);
+    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + ethers.parseEther('0.005'));
   });
 
   it('keeps bounded on-chain epoch metrics without double-counting delegated votes', async function () {
@@ -284,7 +328,7 @@ describe('CommunityJukebox wallet payments and timed voting', function () {
     await expect(box.getSongStats(1, Array(101).fill(id))).to.be.revertedWithCustomError(box, 'CapacityReached');
   });
 
-  it('avoids recently selected tracks in filler when other library songs exist', async function () {
+  it('includes recently selected tracks in continuous library filler', async function () {
     const { box, alice } = await setup();
     const selected = await song(box, 100000, 'Selected');
     const filler = await song(box, 100000, 'Filler');
@@ -292,7 +336,10 @@ describe('CommunityJukebox wallet payments and timed voting', function () {
     await endRound(box);
     await box.finalizeRound(1);
     await networkHelpers.time.increaseTo(Number(await box.epoch()) + 710);
-    const broadcast = await box.getBroadcast();
+    let broadcast = await box.getBroadcast();
+    expect(broadcast[0]).to.equal(BigInt(selected)); expect(broadcast[4]).to.equal(false);
+    await networkHelpers.time.increaseTo(Number(await box.epoch()) + 815);
+    broadcast = await box.getBroadcast();
     expect(broadcast[0]).to.equal(BigInt(filler)); expect(broadcast[4]).to.equal(false);
   });
 });

@@ -14,3 +14,12 @@ foreach ($record in $metadata.processes) {
         Write-Output ("Stopped isolated " + $record.role)
     }
 }
+if ($metadata.drive_audio_api_url) {
+    $envFile = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\frontend\.env.local'))
+    if (Test-Path -LiteralPath $envFile) {
+        $content = [IO.File]::ReadAllText($envFile)
+        $setting = 'VITE_DEV_DRIVE_AUDIO_API_URL=' + $metadata.drive_audio_api_url
+        $updated = [regex]::Replace($content, '(?m)^' + [regex]::Escape($setting) + '\r?\n?', '')
+        if ($updated -ne $content) { [IO.File]::WriteAllText($envFile, $updated, [Text.UTF8Encoding]::new($false)) }
+    }
+}

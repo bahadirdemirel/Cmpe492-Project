@@ -23,6 +23,7 @@ class Song(models.Model):
     duration = models.FloatField(default=0)
     content_hash = models.CharField(max_length=64, blank=True, db_index=True)
     remote_url = models.URLField(max_length=2048, blank=True)
+    source_url = models.URLField(max_length=2048, blank=True)
     onchain_id = models.PositiveBigIntegerField(null=True, blank=True)
     chain_id = models.PositiveBigIntegerField(null=True, blank=True)
     contract_address = models.CharField(max_length=42, blank=True)

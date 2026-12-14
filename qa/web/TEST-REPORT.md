@@ -1,14 +1,14 @@
 # Current web validation — 14 December 2026
 
-Branch: `feature/features`. This update extends the committed direct-wallet model;
-the new changes have not been committed or pushed.
+Branch: `feature/features`. This update extends the direct-wallet model with
+Suno/Drive audio support, consecutive-slot voting, wallet recovery guidance and demo tooling.
 
 | Check | Result |
 | --- | --- |
-| Backend | 33 tests passed: original API, wallet signatures, read-only on-chain URL index, profile ownership, playlist privacy, removed server payment endpoints |
-| Contracts | 28 tests passed: registry/listening/voting/refunds plus capped delegation, unauthorized callers, revocation, expiry, budget persistence, rollback on failure, delegated-owner refunds, cooldown, late finalization and epoch statistics |
-| Frontend | 9 tests passed; lint clean; production build successful with the existing >500 kB warning |
-| Live local-chain test | All 10 checks passed on isolated API/chain/keeper: wallet login, registry/profile isolation, direct creator payment, direct/delegated paid votes, cap/revocation, playlist privacy, exact wallet refunds, next broadcast slot and historical metrics |
+| Backend | 48 tests passed, including guarded Suno metadata, authentication, source indexing and the bounded public Drive audio relay with byte-range support |
+| Contracts | 30 tests passed, including consecutive-slot direct/delegated votes, repeated creator payments, delayed finalization, continuous filler and Suno provenance |
+| Frontend | 20 tests passed; lint clean; production build successful with the existing >500 kB warning |
+| Live local-chain test | All 11 checks passed again on isolated ports 18020/18565, including Suno indexing, listening income, paid/delegated voting, selection/refunds, historical metrics and next-round eligibility of selected songs |
 | Browser | Historical round 1 showed A=5 votes (3 delegated), B=4, C=2, selected A/C and the owner aggregate; delegation controls, authenticated shared-playlist listen/vote controls, guest sign-in and return to the same playlist verified; global audio played with paused=false, readyState=4 and no media error, then stopped; browser error log empty |
 
 The old deposit, server payment-operation and server voting/broadcast models have
@@ -30,10 +30,19 @@ pay creators; URL registration retains the earlier 0.01 JUKE burn fee. Global fi
 can be cut at fixed boundaries. These choices and the manual MetaMask acceptance
 steps are documented in [the test guide](../../docs/WEB-TESTING.md).
 
-The updated contract constructor takes interval and recent-selection cooldown.
-Ignition defaults to 600 seconds and one round of cooldown. No Django schema
-change is needed. API/web/keeper must use a newly deployed contract together.
+The updated contract constructor takes only the interval, defaulting to 600 seconds.
+Songs may receive direct/delegated votes and be selected in consecutive slots,
+including when previous-round finalization is delayed. Migration 0006 adds
+the read-only source URL index. API/web/keeper must use a newly deployed contract together.
 The isolated smoke deploys the updated contract with a 30-second interval.
+
+The active loopback demo at web 15183 / RPC 18555 was updated with Hardhat's
+development-only code replacement. The previous runtime was backed up and matched
+against its compiler output; inheritance, stored fields and struct/enum layouts
+were compared before updating. Epoch, interval, balances, wallet nonces, songs,
+mandates and finalized rounds remained equal afterwards. All three songs accepted
+vote gas estimation in round 9, including A selected in round 8. No user payment
+was sent by this check. Public-chain deployments still require a new deployment.
 
 Delegation grants only a capped, expiring right to buy votes from the owner's
 wallet; the delegate pays gas. It grants no ERC20 transfer allowance. Direct
@@ -47,3 +56,11 @@ browser has no injected wallet, so browser checks covered rendering, navigation,
 history reads and disabled-action behavior; financial behavior was checked by
 contract tests and real local-chain transactions. No public-network deployment,
 production keeper setup or long-running 24-hour soak test was performed.
+
+Suno import browser checks resolved the user's real short link to its song URL,
+filled the title, rendered Suno's iframe, rejected a Suno page in the audio URL
+field, and detected 3.20 seconds from public test audio in both upload modes.
+Switching modes cleared the prior source and duration. Console errors were empty.
+Suno's real protected audio was not extracted or rehosted. QA registered clearly
+labelled test audio with Suno provenance to check the protocol; the user's actual
+recording still needs its authorized playable audio URL. See [Suno import checks](../../docs/SUNO-IMPORT.md).

@@ -41,4 +41,6 @@ test('recovery accepts only known jukebox actions with matching receipt types', 
   assert.deepEqual(parseAction(JSON.stringify(delegated)), delegated)
   assert.equal(parseAction(JSON.stringify({ ...delegated, event: 'VotesPurchased' })), null)
   assert.equal(actionEvent('setVotingDelegate'), 'VotingDelegateSet')
+  assert.equal(actionEvent('registerSunoSong'), 'SunoSongRegistered')
+  assert.equal(parseAction(JSON.stringify({ ...action, method: 'registerSunoSong', event: 'SongRegistered' })), null)
 })

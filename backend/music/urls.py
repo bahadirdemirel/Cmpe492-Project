@@ -2,8 +2,11 @@ from django.urls import path
 
 from . import views
 from . import platform_views as platform
+from .source_views import DriveAudioView, SunoSourceView
 
 urlpatterns = [
+    path('sources/suno/', SunoSourceView.as_view(), name='suno-source'),
+    path('sources/drive/audio/', DriveAudioView.as_view(), name='drive-audio'),
     path('library/', platform.LibraryView.as_view(), name='library'),
     path('profile/', platform.ProfileView.as_view(), name='profile'),
     path('favorites/', platform.FavoritesView.as_view(), name='favorites'),

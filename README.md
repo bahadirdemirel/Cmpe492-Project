@@ -7,14 +7,16 @@ Boğaziçi University Computer Engineering graduation project: a community Web3 
 - Wallet signature login, or password login with a linked wallet.
 - JUKE payments directly from the connected wallet; no platform deposit balance.
 - Individual paid listens transfer 0.001 JUKE directly to the registered uploader.
-- Register a public audio URL, title, artist, duration and uploader on-chain. Audio is not downloaded or hosted by the API.
+- Register a public audio URL, title, artist, duration and uploader on-chain. Audio remains on its original host; the API saves no audio files.
+- Public Google Drive audio links are supported through a bounded, stateless streaming relay, including seeking for global playback.
+- Upload from Suno: resolve a song/share link, preview it, and register its source together with a playable audio URL for synchronized global playback.
 - Personal favorites, shareable playlists and a Profile tab for your uploads and playlists.
 - Buy any number of votes at 0.001 JUKE each. While one slot plays, the next slot is voted on.
 - Fixed 10-minute slots by default. Descending vote order, whole tracks only, total duration within the slot.
 - Votes for selected tracks pay their uploaders. Votes for excluded tracks return in full to the voters' wallets.
 - Permissionless on-chain finalization and bounded refund batches. A local development keeper automates them.
 - Revocable voting delegation with an owner-defined per-round spending cap and an expiry; refunds go to the paying owner.
-- Configurable recent-selection cooldown, enforced on-chain for both direct and delegated votes.
+- Songs can receive direct and delegated votes and play in consecutive broadcast slots.
 - Historical round results plus song/uploader charts using votes, paid-listen engagement and registration recency.
 - Shared playlist visitors can sign in and listen or buy votes for the global next slot.
 
@@ -23,6 +25,22 @@ Global listening is free. Public URLs can also be accessed outside this applicat
 this is an interface-level paid listening flow, not DRM or private external hosting.
 
 **Detailed Turkish setup, scenarios and acceptance checks:** [docs/WEB-TESTING.md](docs/WEB-TESTING.md).
+
+**Suno import setup and acceptance checks:** [docs/SUNO-IMPORT.md](docs/SUNO-IMPORT.md).
+Suno embeds provide a preview; global playback requires a public audio-file URL
+for the same recording. A page link or browser blob is not a global audio source.
+The new `registerSunoSong` method stores both URLs for one registration fee.
+Run migration `0006_song_source_url` and deploy the updated contract before using
+Suno registration. Previous deployments retain direct-audio registration.
+
+**Google Drive audio setup and checks:** [docs/DRIVE-AUDIO.md](docs/DRIVE-AUDIO.md).
+
+**Five-user demo with prepared accounts, wallets, URL songs, playlists and a live
+balance board:** [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md).
+From the repository root, run `./qa/demo/start-demo.ps1 -KeepAlive` in PowerShell.
+Accounts and test keys are generated under ignored `qa/web/runtime/`; they are
+not committed or served by the balance board. The demo uses separate local ports
+and a separate database, leaving normal development services untouched.
 
 ## Architecture
 
@@ -99,15 +117,13 @@ themselves just because a deadline passes.
 Use 3600 for one-hour slots. This is immutable per deployment. See the manual
 guide for the parameter file and deployment command.
 
-`repeatCooldownRounds` defaults to 1 (range 0–24). A song selected for round N
-cannot be selected again for N+1; it becomes eligible for N+2. Set 0 to disable.
-If a delayed finalization activates cooldown after votes have been purchased,
-those votes receive the same full-wallet refund as other excluded tracks.
-Filler avoids recent selections when other songs exist; it falls back to the
-whole library if needed to keep a small library playing.
+Songs remain eligible in every voting round, including the round immediately
+after they are selected. Each round has independent votes and payments. A song
+can play in consecutive slots if it wins votes and fits each slot's time budget.
+Unused broadcast time rotates through the entire library.
 
 **The updated contract requires a new deployment.** The constructor now takes
-`windowSeconds` and `repeatCooldownRounds`; the Ignition module supplies defaults.
+only `windowSeconds`; the Ignition module defaults to 600 seconds.
 Update API/web/keeper addresses together. Old token balances, registrations,
 delegations and round history remain on the old contract; they are not migrated.
 

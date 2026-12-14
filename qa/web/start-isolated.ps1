@@ -7,7 +7,7 @@ $pythonPath = Join-Path $repoRoot 'backend\.venv\Scripts\python.exe'
 $nodePath = (Get-Command node.exe).Source
 $environmentKeys = @('DJANGO_DB_PATH','DJANGO_MEDIA_ROOT','DJANGO_SECRET_KEY','DJANGO_ALLOWED_HOSTS',
     'CHAIN_RPC_URL','CHAIN_ID','JUKECOIN_ADDRESS','CORS_ALLOWED_ORIGINS','WALLET_LOGIN_DOMAIN',
-    'VITE_API_URL','VITE_CHAIN_RPC_URL','VITE_CHAIN_ID','VITE_JUKECOIN_ADDRESS')
+    'VITE_API_URL','VITE_CHAIN_RPC_URL','VITE_CHAIN_ID','VITE_JUKECOIN_ADDRESS','VITE_DEV_DRIVE_AUDIO_API_URL')
 $savedEnvironment = @{}
 foreach ($key in $environmentKeys) { $savedEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 foreach ($port in @($ApiPort, $ChainPort, $WebPort)) {
@@ -27,6 +27,7 @@ $env:JUKECOIN_ADDRESS = '0x5FbDB2315678afecb367f032d93F642f64180aa3'
 $env:CORS_ALLOWED_ORIGINS = "http://127.0.0.1:$WebPort"
 $env:WALLET_LOGIN_DOMAIN = "127.0.0.1:$WebPort"
 $env:VITE_API_URL = "http://127.0.0.1:$ApiPort/api"
+$env:VITE_DEV_DRIVE_AUDIO_API_URL = $env:VITE_API_URL
 $env:VITE_CHAIN_RPC_URL = "http://127.0.0.1:$ChainPort"
 $env:VITE_CHAIN_ID = '31337'
 $env:VITE_JUKECOIN_ADDRESS = $env:JUKECOIN_ADDRESS

@@ -1,5 +1,5 @@
 const events = { registerSong: 'SongRegistered', listen: 'ListenPaid', vote: 'VotesPurchased',
-  voteFor: 'DelegatedVotesPurchased', setVotingDelegate: 'VotingDelegateSet' }
+  voteFor: 'DelegatedVotesPurchased', setVotingDelegate: 'VotingDelegateSet', registerSunoSong: 'SunoSongRegistered' }
 
 export function parseAction(value) {
   try {

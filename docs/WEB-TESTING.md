@@ -112,7 +112,7 @@ npm.cmd run dev
 
 Adres: [http://localhost:5173](http://localhost:5173).
 
-## 2. 10 dakika, 1 saat ve tekrar engeli ayarı
+## 2. 10 dakika, 1 saat ve art arda yayın
 
 Varsayılan dilim **600 saniyedir**. Deploy parametresiyle **3600** yapılabilir.
 Aralık mevcut deployment içinde değiştirilemez; yeni parametre yeni deployment gerektirir.
@@ -121,7 +121,7 @@ Yeni test kontratına geçmek, eski test token bakiyelerini yeni kontrata taşı
 Örneğin `contracts/parameters.hour.json` dosyası:
 
 ```json
-{"JukeCoinModule":{"windowSeconds":3600,"repeatCooldownRounds":1}}
+{"JukeCoinModule":{"windowSeconds":3600}}
 ```
 
 ```powershell
@@ -131,15 +131,14 @@ npx.cmd hardhat ignition deploy ignition/modules/JukeCoin.ts --network localhost
 Manuel testi hızlandırmak için aynı dosyada `windowSeconds: 30` kullanılabilir.
 API/web/keeper adreslerini yeni deploy adresiyle eşitle. Sayfayı yenile.
 
-**14 Aralık güncellemesi için yeni kontrat deploy et.** Eski deployment delegasyon,
-istatistik ve tekrar engeli fonksiyonlarını içermiyor; yalnızca webi yeniden başlatmak
-yeterli değil. Ignition iki constructor parametresini kendisi verir. Eski kontrattaki
+**14 Aralık güncellemesi için yeni kontrat deploy et.** Eski deployment'larda farklı
+oylama kuralları bulunabilir; yalnızca webi yeniden başlatmak yeterli değil.
+Ignition tek constructor parametresi olan yayın aralığını kendisi verir. Eski kontrattaki
 JUKE, şarkı kayıtları ve tur geçmişi yeni kontrata taşınmaz. Veritabanını silme;
 API yeni deployment'ın şarkılarını ayrı kapsamda indeksler. Yeni Django migration yok.
 
-`repeatCooldownRounds` varsayılan **1**, izin verilen aralık **0–24**. 1 olduğunda
-tur N için seçilen parça N+1 için oy alamaz; N+2 için yeniden oy alabilir. 0 bu engeli
-kapatır. Bu ayar da deployment boyunca sabittir.
+Tekrar bekleme kuralı kaldırılmıştır. Tur N için seçilen parça N+1 için de doğrudan
+ve delege oyları alabilir. Her tur kendi oyları ve süre bütçesiyle değerlendirilir.
 
 ## 3. Senaryo: yükleyici URL ekliyor ve profilinde görüyor
 
@@ -322,20 +321,19 @@ Bir yetki en fazla **1000 oy/tur**, en fazla **144 tur** için verilebilir. Turu
 yakın hazırlanan yetkinin ilk turu çok kısa olabilir; bitiş, işlemin zincire girdiği
 tura ve formdaki seçime göre doğrulanır.
 
-## 12. Senaryo: aynı parça art arda seçilmiyor
+## 12. Senaryo: aynı parça art arda seçilebiliyor
 
-1. `repeatCooldownRounds = 1` ile deploy et. Tur 1'de A'ya oy al ve seçilmesini bekle.
-2. A'nın tur 2 oy düğmesi kapalı olmalı; **votes reopen in round #3** yazmalı.
-   Doğrudan ve delege oyları aynı kurala tabidir. Bireysel dinleme açık kalır.
-3. Tur 3 başladığında A yeniden oylanabilir. Yükleyici kendi şarkısına da aynı kurallarla oy verebilir.
+1. Tur 1'de A'ya oy ver ve seçilmesini bekle.
+2. A çalarken tur 2 için aynı parçaya doğrudan ve delege oyları ver. Oy düğmesi
+   önceki seçim nedeniyle kapanmamalı; her yeni oy kendi turunun ücretini ödemeli.
+3. Tur 2'yi kapat. A yeterli oy alıp süre bütçesine sığıyorsa tekrar seçilmeli,
+   yükleyicisine ikinci turun oy bedeli ödenmeli ve iki dönem art arda çalmalı.
 4. Gecikme senaryosu: keeper kapalıyken tur 1'de A'ya oy ver. Tur 2 başladığında tur 1
    henüz finalize edilmeden A'ya tekrar oy ver. Tur 1 ve 2'yi sırayla finalize edip
-   iadeleri işle. A tur 1'de seçildiğinden tur 2'de seçilmemeli; tur 2'deki tüm oyları
-   ödeyen cüzdanlara tam iade edilmeli.
-5. Dolgu yayını yakın zamanda seçilen parçaları, başka uygun şarkı varsa atlar.
-   Kütüphanede alternatif kalmazsa yayını sürdürmek için tüm kütüphaneye döner;
-   bu istisna oylanarak seçilen listeyi etkilemez.
-6. Engeli kapatmak için yeni test deployment'ında `repeatCooldownRounds = 0` kullan.
+   ödemeleri işle. Her iki tura da sığıyorsa A iki turda da seçilmeli; önceki seçimi
+   ikinci turdaki oylarının iade edilmesine neden olmamalı.
+5. Dolgu yayını tüm kütüphaneyi kullanabilir; yakın zamanda seçilen parçalar da
+   yayın boşluğunu dolduran sıraya girebilir.
 
 ## 13. Senaryo: tur geçmişi ve sıralamalar
 

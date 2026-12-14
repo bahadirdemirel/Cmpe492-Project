@@ -85,11 +85,12 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
     save(action); await finish(action)
   }
   const canPay = wallet.ready && user.wallet_address?.toLowerCase() === wallet.account?.toLowerCase()
+  const walletProblem = wallet.readError || (!wallet.hasWallet ? 'Open this demo in Chrome or Edge with MetaMask installed.'
+    : !wallet.account ? 'Connect your wallet first.' : !wallet.onCorrectChain ? 'Switch MetaMask to the demo network.'
+    : !user.wallet_address ? 'Link your wallet to this account first.'
+    : user.wallet_address.toLowerCase() !== wallet.account.toLowerCase() ? `Select your linked wallet: ${user.wallet_address}`
+    : !wallet.ready ? 'Waiting for the wallet balance and demo network to be verified.' : '')
   const activeSong = song => song.contract_address?.toLowerCase() === JUKECOIN_ADDRESS.toLowerCase() && song.chain_epoch === snapshot?.epoch
-  function eligibleRound(song) {
-    const last = snapshot?.stats.find(item => item.id === song.onchain_id)?.lastSelected || 0
-    return last ? last + snapshot.repeatCooldownRounds + 1 : 1
-  }
   const votes = Number(quantity)
   const validQuantity = Number.isInteger(votes) && votes >= 1 && votes <= 1000
   const represented = snapshot?.represented?.owner === representedOwner ? snapshot.represented : null
@@ -100,14 +101,14 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
     if (!validQuantity) throw new Error('Choose between 1 and 1000 votes.')
     if (!activeSong(song)) throw new Error('This track belongs to another deployment. Refresh the library.')
     if (!canVote) throw new Error('Check the paying wallet balance and the delegate’s remaining authorization.')
-    if (eligibleRound(song) > snapshot.rounds.current.id) throw new Error(`This song is eligible again in round #${eligibleRound(song)}.`)
     if (representedOwner) return start('voteFor', [representedOwner, snapshot.rounds.current.id, song.onchain_id, votes], `${votes} delegated votes for ${song.title}`)
     return start('vote', [snapshot.rounds.current.id, song.onchain_id, votes], `${votes} votes for ${song.title}`)
   }
   function list(items, removeFrom = null) {
     return <ol className="track-list">{items.map(song => <li className="track" key={song.id}>
       <div className="track-info"><strong>{song.title}</strong><span className="muted">{song.artist || 'Unknown artist'} · {song.duration.toFixed(1)} sec · creator {short(song.uploader_address)}</span>
-        {activeSong(song) && eligibleRound(song) > snapshot.rounds.current.id && <span className="muted">Recently selected · votes reopen in round #{eligibleRound(song)}</span>}</div>
+        {song.source_url && <a href={song.source_url} target="_blank" rel="noreferrer">Suno source ↗</a>}
+      </div>
       <div className="track-actions">
         <button className="button" disabled={busy} aria-label={`Favorite ${song.title}`} onClick={() => run(async () => {
           await authedRequest(`/favorites/${song.id}/`, { method: song.is_favorite ? 'DELETE' : 'PUT' }); await refreshData()
@@ -116,10 +117,12 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
           await authedRequest(`/playlists/${removeFrom}/songs/${song.id}/`, { method: 'DELETE' }); await refreshData()
         })}>Remove</button> : <button className="button" disabled={busy || !playlistId} onClick={() => run(async () => {
           await authedRequest(`/playlists/${playlistId}/songs/${song.id}/`, { method: 'PUT' }); await refreshData(); setMessage('Added to playlist.')
-        })}>+ Playlist</button>}
+        })} title={!playlistId ? 'Choose a target playlist above first.' : 'Add this track to your selected playlist.'}>+ Playlist</button>}
         <button className="button" disabled={busy || !canPay || !activeSong(song) || wallet.balance === null || wallet.balance < PLAY_PRICE}
+          title={!canPay ? walletProblem : undefined}
           onClick={() => run(() => start('listen', [song.onchain_id, hexlify(randomBytes(32))], `Listen: ${song.title}`, song))}>Listen · 0.001 JUKE</button>
-        <button className="button accent" disabled={busy || !canVote || !activeSong(song) || !snapshot?.rounds.current || song.duration > snapshot.windowSeconds || eligibleRound(song) > snapshot.rounds.current.id}
+        <button className="button accent" disabled={busy || !canVote || !activeSong(song) || !snapshot?.rounds.current || song.duration > snapshot.windowSeconds}
+          title={!canPay ? walletProblem : undefined}
           onClick={() => run(() => voteFor(song))}>{representedOwner ? 'Delegate vote' : 'Vote'} +{quantity || 1}</button>
       </div></li>)}</ol>
   }
@@ -152,6 +155,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         <label>Votes per transaction<input aria-label="Votes per transaction" type="number" min="1" max="1000" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
         <span className="muted">Total: {validQuantity ? formatUnits(BigInt(votes) * VOTE_PRICE, 18) : '—'} JUKE. Votes support the next {snapshot ? snapshot.windowSeconds / 60 : 10}-minute slot.</span>
         {representedOwner && <p className="notice">Delegated voting · JUKE charged to {short(representedOwner)}. <button className="button" onClick={() => setRepresentedOwner('')}>Use my wallet</button></p>}
+        {!canPay && <span className="field-error">Voting unavailable: {walletProblem}</span>}
         {!canVote && canPay && <span className="field-error">Choose a valid quantity within the wallet balance and any delegated cap.</span>}
       </div>}
       {tab === 'shared' && sharedPlaylist && <section><h1>{sharedPlaylist.title}</h1>
@@ -165,7 +169,11 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         {!songs.length && <p className="empty">No on-chain songs yet. Register a public audio URL in Upload.</p>}
       </section>}
       {tab === 'upload' && <RemoteUploadForm busy={busy} canPay={canPay && wallet.balance !== null && wallet.balance >= UPLOAD_PRICE}
-        submit={data => run(() => start('registerSong', [data.url, data.title, data.artist, data.durationMs], `Register: ${data.title}`))} />}
+        supportsSunoImport={snapshot?.supportsSunoImport}
+        inspectSuno={(url, signal) => authedRequest('/sources/suno/', { method: 'POST', body: { url }, signal })}
+        submit={data => run(() => data.sourceUrl
+          ? start('registerSunoSong', [data.sourceUrl, data.url, data.title, data.artist, data.durationMs], `Register Suno: ${data.title}`)
+          : start('registerSong', [data.url, data.title, data.artist, data.durationMs], `Register: ${data.title}`))} />}
       {tab === 'profile' && <section><h1>Your profile</h1><p className="muted section-help">{user.username} · {short(user.wallet_address)}</p>
         <VotingDelegation snapshot={snapshot} account={wallet.account} canPay={canPay} busy={busy} run={run} start={start}
           representedOwner={representedOwner} setRepresentedOwner={setRepresentedOwner} />
@@ -183,12 +191,12 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         </div></div>{item.is_public && <p className="section-help"><a href={`/playlist/${item.share_token}`} target="_blank" rel="noreferrer">{window.location.origin}/playlist/{item.share_token}</a></p>}{list(item.songs, item.id)}</article>)}
       </section>}
       {tab === 'voting' && <section><h1>Voting for the next broadcast slot</h1>
-        <p className="section-help">Recently selected tracks wait {snapshot?.repeatCooldownRounds ?? 1} round(s) before entering another voted slot. A pending earlier finalization may also exclude them, with a full refund.</p>
+        <p className="section-help">Tracks can play in consecutive slots. Each slot has its own paid votes and time budget.</p>
         {current && <><p className="notice">Round #{current.id} · {remaining}s left · next slot: {snapshot.windowSeconds / 60} minutes. Current music keeps playing.</p>
           <ol className="track-list">{[...current.candidates].sort((a, b) => b.votes - a.votes).map(candidate => {
             const song = songs.find(item => item.onchain_id === candidate.id && activeSong(item))
             return <li className="track" key={candidate.id}><div className="track-info"><strong>{candidate.song.title}</strong><span className="muted">{candidate.votes} votes · yours: {candidate.my_votes} · {candidate.song.duration.toFixed(1)} sec</span></div>
-              <button className="button accent" disabled={busy || !canVote || !song || !remaining || eligibleRound(song) > current.id} onClick={() => run(() => voteFor(song))}>{representedOwner ? 'Delegate' : 'Buy'} +{quantity || 1} votes</button></li>
+              <button className="button accent" disabled={busy || !canVote || !song || !remaining} onClick={() => run(() => voteFor(song))}>{representedOwner ? 'Delegate' : 'Buy'} +{quantity || 1} votes</button></li>
           })}</ol>{!current.candidates.length && <p className="empty">The first paid vote adds a track to this round. Choose a song in Library or Favorites.</p>}</>}
         {previous && <article className="panel"><h2>Round #{previous.id} results</h2><p>{previous.finalized ? `Selected duration: ${previous.used_seconds}s / ${snapshot.windowSeconds}s` : 'Awaiting an on-chain finalization transaction.'}</p>
           <p>{previous.payouts_complete ? 'Creator payments and refunds complete.' : 'Creator payments/refunds are pending on-chain processing.'}</p>

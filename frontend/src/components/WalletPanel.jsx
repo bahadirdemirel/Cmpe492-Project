@@ -2,25 +2,33 @@ import { formatUnits } from 'ethers'
 import { useState } from 'react'
 import { useAuth } from '../auth/auth-context.js'
 import { describeError, useWallet } from '../web3/wallet-context.js'
-import { CHAIN_NAME } from '../web3/config.js'
+import { CHAIN_ID, CHAIN_NAME, CHAIN_RPC_URL } from '../web3/config.js'
 
 export function WalletPanel() {
   const wallet = useWallet()
   const { user, walletSession } = useAuth()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const faucetLoaded = wallet.balance !== null && wallet.chainTimestamp !== null
   async function run(action, success) {
     setBusy(true); setMessage('')
     try { await action(); setMessage(success || '') } catch (err) { setMessage(describeError(err)) }
     finally { setBusy(false) }
   }
   return <section className="wallet-panel" aria-label="Wallet">
-    {!wallet.hasWallet ? <p>Install MetaMask for wallet actions. You can browse with your account.</p> : !wallet.account ?
+    {!wallet.hasWallet ? <div className="wallet-required" role="note">
+      <strong>MetaMask is required for paid listening, voting and registration.</strong>
+      <p>This browser has no wallet extension. Open the demo in Chrome or Edge where MetaMask is installed. The chat’s in-app browser cannot use an extension from another browser.</p>
+      <label>Demo address — select and copy<input readOnly aria-label="Demo address" value={window.location.origin} onFocus={event => event.target.select()} /></label>
+      <p>Sign in as <strong>{user.username}</strong>, select that user’s MetaMask account, then choose <strong>Connect wallet</strong>. Free live playback, navigation, favorites and playlists work without a wallet.</p>
+      {CHAIN_ID === 31337 && <p className="muted">Demo network: RPC <code>{CHAIN_RPC_URL}</code> · chain ID {CHAIN_ID}. Your linked wallet: <span className="transaction-hash">{user.wallet_address || 'Not linked yet'}</span></p>}
+    </div> : !wallet.account ?
       <button className="button accent" disabled={wallet.connecting} onClick={() => run(wallet.connect)}>Connect wallet</button> : !wallet.onCorrectChain ?
       <button className="button accent" disabled={busy} onClick={() => run(wallet.switchNetwork)}>Switch to {CHAIN_NAME}</button> : <>
         <dl className="wallet-stats"><div><dt>Connected wallet</dt><dd>{wallet.account.slice(0, 6)}…{wallet.account.slice(-4)}</dd></div>
           <div><dt>Wallet JUKE</dt><dd className="balance">{wallet.balance === null ? '—' : Number(formatUnits(wallet.balance, 18)).toLocaleString(undefined, { maximumFractionDigits: 3 })}</dd></div></dl>
-        <button className="button" disabled={busy} onClick={() => run(wallet.claim, 'Claim confirmed. Wallet balance refreshes automatically.')}>Claim 1000 JUKE</button>
+        <button className="button" disabled={busy || !wallet.canClaim} onClick={() => run(wallet.claim, 'Claim confirmed. Wallet balance refreshes automatically.')}>{!faucetLoaded ? 'Checking faucet…' : wallet.canClaim ? 'Claim 1000 JUKE' : 'Faucet on cooldown'}</button>
+        {faucetLoaded && !wallet.canClaim && <p className="muted">This wallet has already claimed 1000 JUKE. Next claim: {new Date(wallet.nextClaimAt * 1000).toLocaleString()}. Your current balance is available for listening, voting and uploads.</p>}
         {!user.wallet_address && <button className="button" disabled={busy} onClick={() => run(() => walletSession(wallet, 'link'), 'Wallet linked.')}>Link wallet to account</button>}
         {user.wallet_address && wallet.account.toLowerCase() !== user.wallet_address.toLowerCase() &&
           <p className="field-error">Switch to your linked wallet: {user.wallet_address}</p>}

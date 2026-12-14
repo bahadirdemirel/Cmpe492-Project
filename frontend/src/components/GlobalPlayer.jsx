@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { playableAudioUrl } from '../music/audio-source.js'
 
 const formatTime = value => `${Math.floor(Math.max(0, value) / 60)}:${String(Math.floor(Math.max(0, value) % 60)).padStart(2, '0')}`
 
@@ -26,7 +27,7 @@ export function GlobalPlayer({ broadcast, refresh }) {
     const audio = audioRef.current
     const current = snapshot.current?.current
     if (!audio || !current) return
-    audio.src = current.stream_url
+    audio.src = playableAudioUrl(current.stream_url)
     audio.load()
     if (joinedRef.current) audio.play().catch(() => setError('Click Join live to resume audio.'))
   }, [entryId])
@@ -42,7 +43,7 @@ export function GlobalPlayer({ broadcast, refresh }) {
     setError('')
     joinedRef.current = true
     setJoined(true)
-    if (audio.error) { audio.src = snapshot.current.current.stream_url; audio.load() }
+    if (audio.error) { audio.src = playableAudioUrl(snapshot.current.current.stream_url); audio.load() }
     synchronize(true)
     try { await audio.play() } catch { setError('Playback could not start. Check the connection and try Join live again.') }
   }

@@ -164,6 +164,8 @@ REST_FRAMEWORK = {
     # Slows down password guessing on the login and register endpoints
     'DEFAULT_THROTTLE_RATES': {
         'auth': '20/minute',
+        'source_lookup': '15/minute',
+        'drive_audio': '120/minute',
     },
 }
 

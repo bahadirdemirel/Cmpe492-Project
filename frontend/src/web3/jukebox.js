@@ -44,13 +44,15 @@ export async function readSnapshot(account, representedOwner) {
   if (network.chainId !== BigInt(CHAIN_ID)) throw new Error('The RPC is connected to another network.')
   const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
   const options = { blockTag: block.number }
-  const [epochValue, windowValue, count, roundValue, broadcast, finalizedValue, payoutValue, cooldownValue] = await Promise.all([
+  const [epochValue, windowValue, count, roundValue, broadcast, finalizedValue, payoutValue] = await Promise.all([
     contract.epoch(options), contract.windowSeconds(options), contract.songCount(options),
     contract.currentVotingRound(options), contract.getBroadcast(options),
     contract.lastFinalizedRound(options), contract.nextPayoutRound(options),
-    contract.repeatCooldownRounds(options),
   ])
   const epoch = Number(epochValue), windowSeconds = Number(windowValue), roundId = Number(roundValue)
+  // Older deployments can keep using direct audio until they are redeployed.
+  let supportsSunoImport = false
+  try { supportsSunoImport = await contract.supportsSunoImport(options) } catch { /* Legacy CommunityJukebox. */ }
   if (cacheEpoch !== epoch) { songs.clear(); clock = null; cacheEpoch = epoch }
   if (!clock || block.number !== clock.block) clock = { block: block.number, epoch: block.timestamp * 1000, at: performance.now() }
   const serverEpoch = clock.epoch + (performance.now() - clock.at)
@@ -59,7 +61,8 @@ export async function readSnapshot(account, representedOwner) {
   await Promise.all(missing.map(async id => {
     const song = await contract.getSong(id, options)
     songs.set(id, { id, onchain_id: id, title: song.title, artist: song.artist,
-      remote_url: song.url, duration: Number(song.durationMs) / 1000, uploader_address: song.uploader.toLowerCase() })
+      remote_url: song.url, source_url: supportsSunoImport ? await contract.sunoSource(id, options) : '',
+      duration: Number(song.durationMs) / 1000, uploader_address: song.uploader.toLowerCase() })
   }))
   const [current, previous, stats, delegation, represented] = await Promise.all([
     readRound(contract, roundId, account, options), readRound(contract, roundId - 1, account, options),
@@ -82,8 +85,8 @@ export async function readSnapshot(account, representedOwner) {
       cursor = ends
     }
   }
-  return { epoch, windowSeconds, repeatCooldownRounds: Number(cooldownValue), blockNumber: block.number,
-    stats, delegation, represented, lastFinalizedRound: Number(finalizedValue),
+  return { epoch, windowSeconds, blockNumber: block.number,
+    stats, delegation, represented, supportsSunoImport, lastFinalizedRound: Number(finalizedValue),
     serverEpoch, receivedAt: performance.now(), current: entry, upcoming,
     rounds: { current, previous }, nextFinalize: Number(finalizedValue) + 1 < roundId ? Number(finalizedValue) + 1 : null,
     payoutRound: payoutValue <= finalizedValue ? Number(payoutValue) : null }
@@ -124,10 +127,14 @@ export async function transactionReceipt(hash, expectedEvent, account, action) {
     event.args.votesPerRound !== BigInt(action.args[1]) || event.args.expiresAfterRound !== BigInt(action.args[2]))) {
     throw new Error('This transaction contains a different voting mandate.')
   }
-  if (action?.method === 'registerSong') {
+  if (['registerSong', 'registerSunoSong'].includes(action?.method)) {
     const song = await contract.getSong(event.args.songId)
-    if (song.url !== action.args[0] || song.title !== action.args[1] || song.artist !== action.args[2] || song.durationMs !== BigInt(action.args[3])) {
+    const offset = action.method === 'registerSunoSong' ? 1 : 0
+    if (song.url !== action.args[offset] || song.title !== action.args[offset + 1] || song.artist !== action.args[offset + 2] || song.durationMs !== BigInt(action.args[offset + 3])) {
       throw new Error('This transaction registered a different song.')
+    }
+    if (offset && (event.args.sourceUrl !== action.args[0] || await contract.sunoSource(event.args.songId) !== action.args[0])) {
+      throw new Error('This transaction registered a different Suno source.')
     }
   }
   return event

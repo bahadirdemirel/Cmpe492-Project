@@ -24,6 +24,10 @@ def sync_library():
             raise ChainError('The RPC is connected to the wrong network.')
         epoch = decode(['uint256'], call('epoch()'))[0]
         count = decode(['uint256'], call('songCount()'))[0]
+        try:
+            suno_supported = decode(['bool'], call('supportsSunoImport()'))[0]
+        except (ChainError, ValueError):
+            suno_supported = False
         scope = {'chain_id': settings.CHAIN_ID, 'contract_address': settings.JUKECOIN_ADDRESS.lower(), 'chain_epoch': epoch}
         known = set(Song.objects.filter(**scope).values_list('onchain_id', flat=True))
         for song_id in range(1, count + 1):
@@ -32,8 +36,9 @@ def sync_library():
             url, title, artist, duration_ms, uploader = decode(
                 ['(string,string,string,uint32,address)'], call('getSong(uint256)', (song_id,), ('uint256',)))[0]
             owner = User.objects.filter(wallet_address=uploader.lower()).first()
+            source_url = decode(['string'], call('sunoSource(uint256)', (song_id,), ('uint256',)))[0] if suno_supported else ''
             Song.objects.get_or_create(**scope, onchain_id=song_id, defaults={
-                'remote_url': url, 'title': title, 'artist': artist, 'duration': duration_ms / 1000,
+                'remote_url': url, 'source_url': source_url, 'title': title, 'artist': artist, 'duration': duration_ms / 1000,
                 'uploader_address': uploader.lower(), 'uploaded_by': owner, 'file': None, 'published': True,
             })
         # A wallet linked after indexing must still see its own existing uploads.

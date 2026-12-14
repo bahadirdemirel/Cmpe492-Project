@@ -65,6 +65,20 @@ class ChainLibraryTests(TestCase):
         with mock.patch('music.chain_library.rpc', side_effect=['0x7a69', '0x']):
             with self.assertRaises(ChainError): sync_library()
 
+    def test_suno_source_is_indexed_from_chain_with_playable_audio_kept_separate(self):
+        source = 'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017'
+        def with_sources(method, params):
+            if method == 'eth_call':
+                selector = params[0]['data'][2:10]
+                if selector == keccak(text='supportsSunoImport()')[:4].hex(): return '0x' + encode(['bool'], [True]).hex()
+                if selector == keccak(text='sunoSource(uint256)')[:4].hex(): return '0x' + encode(['string'], [source]).hex()
+            return self.rpc(method, params)
+        with mock.patch('music.chain_library.rpc', side_effect=with_sources):
+            songs = list(sync_library())
+        self.assertEqual(songs[0].source_url, source)
+        self.assertEqual(songs[0].remote_url, 'https://audio.example/1.mp3')
+        self.assertFalse(songs[0].file)
+
 
 class ProfileAndPlaylistTests(TestCase):
     def setUp(self):

@@ -15,7 +15,7 @@ class TrackSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Song
-        fields = ['id', 'onchain_id', 'contract_address', 'chain_epoch', 'title', 'artist', 'duration', 'remote_url', 'uploader_address', 'is_favorite']
+        fields = ['id', 'onchain_id', 'contract_address', 'chain_epoch', 'title', 'artist', 'duration', 'remote_url', 'source_url', 'uploader_address', 'is_favorite']
 
     def get_is_favorite(self, song):
         return song.pk in self.context.get('favorites', set())

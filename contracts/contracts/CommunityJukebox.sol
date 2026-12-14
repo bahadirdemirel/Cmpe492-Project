@@ -11,7 +11,6 @@ contract CommunityJukebox is JukeCoin {
     uint256 public constant MAX_CANDIDATES = 24;
     uint256 public constant MAX_VOTERS_PER_SONG = 64;
     uint256 public immutable windowSeconds;
-    uint256 public immutable repeatCooldownRounds;
     uint256 public immutable epoch;
     uint256 public songCount;
     uint256 public lastFinalizedRound;
@@ -42,8 +41,10 @@ contract CommunityJukebox is JukeCoin {
     mapping(uint256 => mapping(uint256 => uint256)) public paidListenCount;
     mapping(uint256 => uint256) public registeredAt;
     mapping(uint256 => uint256) public lastSelectedRound;
+    mapping(uint256 => string) public sunoSource;
 
     event SongRegistered(uint256 indexed songId, address indexed uploader);
+    event SunoSongRegistered(uint256 indexed songId, address indexed uploader, string sourceUrl);
     event ListenPaid(address indexed listener, uint256 indexed songId, bytes32 indexed listenId, address uploader, uint256 amount);
     event VotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, uint256 quantity, uint256 amount);
     event RoundFinalized(uint256 indexed roundId, uint256[] selected, uint256 usedDurationMs);
@@ -61,17 +62,38 @@ contract CommunityJukebox is JukeCoin {
     error InvalidListen();
     error InvalidDelegation();
     error DelegationLimitExceeded();
-    error SongCoolingDown(uint256 eligibleRound);
 
-    constructor(uint256 intervalSeconds, uint256 cooldownRounds) {
+    constructor(uint256 intervalSeconds) {
         if (intervalSeconds < 30 || intervalSeconds > 1 days) revert InvalidWindow();
-        if (cooldownRounds > 24) revert InvalidWindow();
         windowSeconds = intervalSeconds;
-        repeatCooldownRounds = cooldownRounds;
         epoch = block.timestamp;
     }
 
     function registerSong(string calldata url, string calldata title, string calldata artist, uint32 durationMs) external returns (uint256 id) {
+        return registerAudioSong(url, title, artist, durationMs);
+    }
+
+    function supportsSunoImport() external pure returns (bool) { return true; }
+
+    /// @notice Keep Suno attribution and the playable audio URL together. Playback and voting
+    /// use the audio URL, so the global broadcast can seek and synchronize normally.
+    function registerSunoSong(string calldata sourceUrl, string calldata audioUrl, string calldata title, string calldata artist, uint32 durationMs) external returns (uint256 id) {
+        bytes memory prefix = bytes("https://suno.com/song/");
+        bytes calldata source = bytes(sourceUrl);
+        if (source.length != prefix.length + 36) revert InvalidMetadata();
+        for (uint256 i; i < prefix.length; ++i) if (source[i] != prefix[i]) revert InvalidMetadata();
+        for (uint256 i; i < 36; ++i) {
+            bytes1 character = source[prefix.length + i];
+            if (i == 8 || i == 13 || i == 18 || i == 23) {
+                if (character != '-') revert InvalidMetadata();
+            } else if (!((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f'))) revert InvalidMetadata();
+        }
+        id = registerAudioSong(audioUrl, title, artist, durationMs);
+        sunoSource[id] = sourceUrl;
+        emit SunoSongRegistered(id, msg.sender, sourceUrl);
+    }
+
+    function registerAudioSong(string calldata url, string calldata title, string calldata artist, uint32 durationMs) private returns (uint256 id) {
         bytes calldata link = bytes(url);
         if (link.length < 9 || link.length > 2048 || bytes(title).length == 0 || bytes(title).length > 200
             || bytes(artist).length > 200 || durationMs < 500 || durationMs > 3_600_000
@@ -149,7 +171,6 @@ contract CommunityJukebox is JukeCoin {
     function purchaseVotes(address payer, uint256 roundId, uint256 songId, uint256 quantity, bool delegated) private {
         if (roundId != currentVotingRound()) revert VotingClosed();
         if (songId == 0 || songId > songCount || songs[songId].durationMs > windowSeconds * 1000) revert InvalidSong();
-        if (coolingDown(songId, roundId)) revert SongCoolingDown(lastSelectedRound[songId] + repeatCooldownRounds + 1);
         if (quantity == 0 || quantity > 1000) revert InvalidVoteQuantity();
         RoundInfo storage round = rounds[roundId];
         if (voteCount[roundId][songId] == 0) {
@@ -166,11 +187,6 @@ contract CommunityJukebox is JukeCoin {
         voteQuantity[roundId][songId][payer] += quantity;
         if (delegated) delegatedVoteCount[roundId][songId] += quantity;
         emit VotesPurchased(roundId, songId, payer, quantity, cost);
-    }
-
-    function coolingDown(uint256 songId, uint256 roundId) private view returns (bool) {
-        uint256 last = lastSelectedRound[songId];
-        return last != 0 && roundId <= last + repeatCooldownRounds;
     }
 
     /// @notice Bounded chart reads; votes include direct and delegated votes exactly once.
@@ -220,8 +236,7 @@ contract CommunityJukebox is JukeCoin {
         for (uint256 i; i < ordered.length; ++i) {
             uint256 id = ordered[i];
             uint256 duration = songs[id].durationMs;
-            // Late finalization may discover a cooldown after votes were bought: refund those votes.
-            if (!coolingDown(id, roundId) && round.usedDurationMs + duration <= budget) {
+            if (round.usedDurationMs + duration <= budget) {
                 round.selected.push(id);
                 isSelected[roundId][id] = true;
                 round.usedDurationMs += duration;
@@ -288,18 +303,11 @@ contract CommunityJukebox is JukeCoin {
         }
         // Fill unused time with library rotation; only filler may be cut at a slot boundary.
         uint256 total;
-        for (uint256 id = 1; id <= songCount; ++id) {
-            if (!coolingDown(id, slotId)) total += songs[id].durationMs;
-        }
-        // A tiny library must still keep broadcasting. Cooldown is strict for voted selection;
-        // filler only falls back to all songs when no non-recent song exists.
-        bool useAll = total == 0;
-        if (useAll) for (uint256 id = 1; id <= songCount; ++id) total += songs[id].durationMs;
+        for (uint256 id = 1; id <= songCount; ++id) total += songs[id].durationMs;
         uint256 elapsed = timestampMs - cursor;
         uint256 loops = elapsed / total;
         cursor += loops * total;
         for (uint256 id = 1; id <= songCount; ++id) {
-            if (!useAll && coolingDown(id, slotId)) continue;
             uint256 end = cursor + songs[id].durationMs;
             if (timestampMs < end) {
                 uint256 slotEnd = slotStart + windowSeconds * 1000;

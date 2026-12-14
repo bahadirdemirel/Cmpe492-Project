@@ -14,6 +14,7 @@ const provider = new ethers.JsonRpcProvider(rpc, undefined, { cacheTimeout: -1 }
 const results = []
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const amount = value => ethers.parseEther(value)
+const sunoSource = 'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017'
 async function check(name, callback) { await callback(); results.push({ name, passed: true }); console.log(`PASS ${name}`) }
 async function request(path, { token, method = 'GET', body, expected = 200 } = {}) {
   const response = await fetch(api + path, { method, headers: { ...(token ? { Authorization: `Token ${token}` } : {}),
@@ -56,7 +57,7 @@ try {
   assert.equal((await provider.getNetwork()).chainId, 31337n)
   const artifact = JSON.parse(await readFile(new URL('../../contracts/artifacts/contracts/CommunityJukebox.sol/CommunityJukebox.json', import.meta.url), 'utf8'))
   const owner = await provider.getSigner(0)
-  const box = await new ethers.ContractFactory(artifact.abi, artifact.bytecode, owner).deploy(30, 1)
+  const box = await new ethers.ContractFactory(artifact.abi, artifact.bytecode, owner).deploy(30)
   await box.waitForDeployment()
   assert.equal((await box.getAddress()).toLowerCase(), '0x5fbdb2315678afecb367f032d93f642f64180aa3', 'Use a fresh isolated node')
   const wallets = [ethers.Wallet.createRandom(), ethers.Wallet.createRandom(), ethers.Wallet.createRandom()]
@@ -75,14 +76,25 @@ try {
   await check('URLs, uploader and durations register on-chain without a server upload', async () => {
     for (let i = 0; i < media.length; i++) {
       const item = media[i]
-      await (await box.connect(creatorSigner).registerSong(item.url, `QA ${['A', 'B', 'C'][i]}`, 'QA Creator', item.durationMs)).wait()
+      // QA A uses test audio to exercise Suno provenance; it is not the actual Suno recording.
+      const tx = i === 0 ? await box.connect(creatorSigner).registerSunoSong(sunoSource, item.url, 'QA A · Suno import test', 'QA test media', item.durationMs)
+        : await box.connect(creatorSigner).registerSong(item.url, `QA ${['A', 'B', 'C'][i]}`, 'QA Creator', item.durationMs)
+      await tx.wait()
       ids.push(Number(await box.songCount()))
     }
     const library = await request('/library/', { token: sessions[0].token })
     assert.equal(library.length, 3)
     assert.equal(library[0].remote_url, media[0].url)
     assert.equal(library[0].uploader_address, creator.address.toLowerCase())
+    assert.equal(library[0].source_url, sunoSource)
+    assert.equal(await box.sunoSource(ids[0]), sunoSource)
     await request('/uploads/', { method: 'POST', token: sessions[0].token, body: {}, expected: 404 })
+  })
+  await check('Suno lookup rejects other hosts and supports canonical/manual metadata fallback', async () => {
+    await request('/sources/suno/', { method: 'POST', token: sessions[0].token, body: { url: 'https://example.com/not-suno' }, expected: 400 })
+    const data = await request('/sources/suno/', { method: 'POST', token: sessions[0].token, body: { url: sunoSource } })
+    assert.equal(data.url, sunoSource)
+    assert.equal(data.short, false)
   })
   await check('profile shows only the owner uploads and playlists', async () => {
     const profile = await request('/profile/', { token: sessions[0].token })
@@ -174,9 +186,11 @@ try {
     const stats = await box.getSongStats(round, ids)
     assert.deepEqual(stats[0].map(Number), [5, 4, 2])
     assert.deepEqual(stats[1].map(Number), [3, 0, 0])
-    assert.equal(await box.repeatCooldownRounds(), 1n)
     const selected = (await box.getRound(round))[2]
-    for (const id of selected) assert.equal(await box.lastSelectedRound(id), round)
+    for (const id of selected) {
+      assert.equal(await box.lastSelectedRound(id), round)
+      await box.connect(signers[1]).vote.staticCall(await box.currentVotingRound(), id, 1)
+    }
   })
   const browser = await request('/auth/register/', { method: 'POST', body: { username: 'web_ui_qa', password: 'Jukebox-Demo-2026!' }, expected: 201 })
   assert.ok(browser.user.id)
