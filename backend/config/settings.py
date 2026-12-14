@@ -91,7 +91,8 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': os.getenv('DJANGO_DB_PATH', str(BASE_DIR / 'db.sqlite3')),
+        'OPTIONS': {'timeout': 20, 'transaction_mode': 'IMMEDIATE'},
     }
 }
 
@@ -135,12 +136,15 @@ STATIC_URL = 'static/'
 # User-provided files. Drop audio into media/music/ and run `manage.py sync_music`.
 # They are not served publicly: audio is streamed only after a verified JukeCoin payment.
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = Path(os.getenv('DJANGO_MEDIA_ROOT', str(BASE_DIR / 'media')))
 
 
 # Blockchain: node used to verify JukeCoin play payments
 CHAIN_RPC_URL = os.getenv('CHAIN_RPC_URL', 'http://127.0.0.1:8545')
 JUKECOIN_ADDRESS = os.getenv('JUKECOIN_ADDRESS', '')
+CHAIN_ID = int(os.getenv('CHAIN_ID', '31337'))
+WALLET_LOGIN_DOMAIN = os.getenv('WALLET_LOGIN_DOMAIN', 'localhost:5173')
+MAX_AUDIO_BYTES = 50 * 1024 * 1024
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

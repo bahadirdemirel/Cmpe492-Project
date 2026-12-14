@@ -30,8 +30,11 @@ def rpc(method, params):
             payload = json.load(response)
     except (OSError, ValueError) as exc:
         raise ChainError(f'RPC request failed: {exc}') from exc
+    if not isinstance(payload, dict):
+        raise ChainError('The RPC returned an invalid response.')
     if 'error' in payload:
-        raise ChainError(payload['error'].get('message', 'RPC error'))
+        error = payload['error']
+        raise ChainError(error.get('message', 'RPC error') if isinstance(error, dict) else 'RPC error')
     return payload.get('result')
 
 

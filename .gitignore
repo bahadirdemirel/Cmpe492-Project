@@ -251,6 +251,7 @@ contracts/types/
 contracts/coverage/
 contracts/coverage.json
 contracts/ignition/deployments/chain-31337/
+qa/web/runtime/
 
 # OS / editor
 .DS_Store

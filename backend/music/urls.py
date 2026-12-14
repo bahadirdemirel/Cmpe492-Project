@@ -1,8 +1,17 @@
 from django.urls import path
 
 from . import views
+from . import platform_views as platform
 
 urlpatterns = [
+    path('library/', platform.LibraryView.as_view(), name='library'),
+    path('profile/', platform.ProfileView.as_view(), name='profile'),
+    path('favorites/', platform.FavoritesView.as_view(), name='favorites'),
+    path('favorites/<int:pk>/', platform.FavoriteView.as_view(), name='favorite'),
+    path('playlists/', platform.PlaylistsView.as_view(), name='playlists'),
+    path('playlists/<int:pk>/', platform.PlaylistView.as_view(), name='playlist'),
+    path('playlists/<int:pk>/songs/<int:song_id>/', platform.PlaylistItemView.as_view(), name='playlist-item'),
+    path('shared/playlists/<uuid:token>/', platform.SharedPlaylistView.as_view(), name='shared-playlist'),
     path('tracks/', views.SongListView.as_view(), name='track-list'),
     path('tracks/<int:pk>/plays/', views.PlayCreateView.as_view(), name='play-create'),
     path('plays/<int:pk>/confirm/', views.PlayConfirmView.as_view(), name='play-confirm'),

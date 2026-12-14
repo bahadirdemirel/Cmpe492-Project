@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/auth-context.js'
 import { AuthLayout, Field, FormError } from '../components/AuthLayout.jsx'
+import { useWallet } from '../web3/wallet-context.js'
 
 export default function LoginPage() {
-  const { login } = useAuth()
+  const { login, walletSession } = useAuth()
+  const wallet = useWallet()
   const navigate = useNavigate()
   const location = useLocation()
   const [form, setForm] = useState({ username: '', password: '' })
@@ -13,6 +15,19 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const update = (event) => setForm((f) => ({ ...f, [event.target.name]: event.target.value }))
+
+  async function walletLogin() {
+    setSubmitting(true)
+    setFormError('')
+    try {
+      await walletSession(wallet)
+      navigate('/dashboard', { replace: true })
+    } catch (err) {
+      setFormError(err.shortMessage || err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -41,6 +56,8 @@ export default function LoginPage() {
     >
       <form onSubmit={handleSubmit}>
         <FormError message={formError} />
+        {wallet.hasWallet && <button type="button" className="button accent wallet-login" disabled={submitting}
+          onClick={walletLogin}>Sign in with MetaMask</button>}
         <Field
           label="Username"
           name="username"

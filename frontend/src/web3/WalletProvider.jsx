@@ -5,152 +5,92 @@ import { WalletContext } from './wallet-context.js'
 
 const ethereum = typeof window === 'undefined' ? undefined : window.ethereum
 
-// A fresh provider per call: ethers caches the network, and MetaMask users switch networks.
-async function jukeCoin(withSigner) {
-  const provider = new BrowserProvider(ethereum)
-  if ((await provider.getCode(JUKECOIN_ADDRESS)) === '0x') {
-    throw new Error(
-      `JukeCoin is not deployed at ${JUKECOIN_ADDRESS} on this network. ` +
-        'Run `npm run deploy:jukecoin:local` in contracts/ (and redeploy after restarting the node).',
-    )
-  }
-  const runner = withSigner ? await provider.getSigner() : provider
-  return new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, runner)
-}
-
-async function readWalletState(account) {
-  const contract = await jukeCoin(false)
-  const [balance, next] = await Promise.all([contract.balanceOf(account), contract.nextClaimAt(account)])
-  return { balance, nextClaimAt: Number(next) }
-}
-
 export function WalletProvider({ children }) {
   const [account, setAccount] = useState(null)
   const [chainId, setChainId] = useState(null)
-  const [balance, setBalance] = useState(null) // bigint, base units
-  const [nextClaimAt, setNextClaimAt] = useState(0) // unix seconds, 0 = can claim now
+  const [balance, setBalance] = useState(null)
+  const [nextClaimAt, setNextClaimAt] = useState(0)
   const [connecting, setConnecting] = useState(false)
   const [readError, setReadError] = useState('')
-
   const onCorrectChain = chainId === CHAIN_ID
   const ready = Boolean(account && onCorrectChain && JUKECOIN_ADDRESS)
 
-  // Pick up an already-authorized account without a popup, and follow account/network changes.
   useEffect(() => {
     if (!ethereum) return
-    const handleAccounts = (accounts) => setAccount(accounts[0] ?? null)
-    const handleChain = (id) => setChainId(Number(id))
-
-    ethereum.request({ method: 'eth_accounts' }).then(handleAccounts).catch(() => {})
-    ethereum.request({ method: 'eth_chainId' }).then(handleChain).catch(() => {})
-    ethereum.on?.('accountsChanged', handleAccounts)
-    ethereum.on?.('chainChanged', handleChain)
-    return () => {
-      ethereum.removeListener?.('accountsChanged', handleAccounts)
-      ethereum.removeListener?.('chainChanged', handleChain)
-    }
+    const accountsChanged = accounts => { setAccount(accounts[0] || null); setBalance(null) }
+    const chainChanged = value => { setChainId(Number(value)); setBalance(null) }
+    ethereum.request({ method: 'eth_accounts' }).then(accountsChanged).catch(() => {})
+    ethereum.request({ method: 'eth_chainId' }).then(chainChanged).catch(() => {})
+    ethereum.on?.('accountsChanged', accountsChanged)
+    ethereum.on?.('chainChanged', chainChanged)
+    return () => { ethereum.removeListener?.('accountsChanged', accountsChanged); ethereum.removeListener?.('chainChanged', chainChanged) }
   }, [])
-
-  const applyRead = useCallback((result) => {
-    setBalance(result.balance)
-    setNextClaimAt(result.nextClaimAt)
-    setReadError('')
-  }, [])
-
-  const applyReadError = useCallback((err) => {
-    setBalance(null)
-    setReadError(err.shortMessage || err.message)
-  }, [])
-
-  // Balance lives on-chain: re-read it whenever the account or network changes.
-  useEffect(() => {
-    if (!ready) return
-    let cancelled = false
-    readWalletState(account)
-      .then((result) => !cancelled && applyRead(result))
-      .catch((err) => !cancelled && applyReadError(err))
-    return () => {
-      cancelled = true
-    }
-  }, [ready, account, chainId, applyRead, applyReadError])
 
   const refresh = useCallback(async () => {
+    if (!ready) return
+    const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, new BrowserProvider(ethereum))
     try {
-      applyRead(await readWalletState(account))
-    } catch (err) {
-      applyReadError(err)
-    }
-  }, [account, applyRead, applyReadError])
+      const [value, next] = await Promise.all([contract.balanceOf(account), contract.nextClaimAt(account)])
+      return { balance: value, next: Number(next) }
+    } catch (err) { throw new Error(err.shortMessage || 'Cannot read JUKE balance. Check the deployment.') }
+  }, [account, ready])
+  useEffect(() => {
+    if (!ready) return
+    let active = true
+    const update = () => refresh().then(value => {
+      if (active && value) { setBalance(value.balance); setNextClaimAt(value.next); setReadError('') }
+    }).catch(err => { if (active) { setBalance(null); setReadError(err.message) } })
+    void update()
+    const timer = setInterval(update, 5000)
+    return () => { active = false; clearInterval(timer) }
+  }, [ready, refresh])
 
   const connect = useCallback(async () => {
+    if (!ethereum) throw new Error('Install MetaMask to connect a wallet.')
     setConnecting(true)
     try {
       const accounts = await ethereum.request({ method: 'eth_requestAccounts' })
-      setAccount(accounts[0] ?? null)
+      setAccount(accounts[0] || null)
       setChainId(Number(await ethereum.request({ method: 'eth_chainId' })))
-    } finally {
-      setConnecting(false)
-    }
+      return accounts[0]
+    } finally { setConnecting(false) }
   }, [])
-
+  const signMessage = useCallback(async (message, expectedAddress) => {
+    const signer = await new BrowserProvider(ethereum).getSigner()
+    if ((await signer.getAddress()).toLowerCase() !== expectedAddress.toLowerCase()) throw new Error('The selected wallet changed. Try again.')
+    return signer.signMessage(message)
+  }, [])
   const switchNetwork = useCallback(async () => {
-    const chainIdHex = toQuantity(CHAIN_ID)
-    try {
-      await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chainIdHex }] })
-    } catch (err) {
-      if (err.code !== 4902) throw err // 4902: MetaMask doesn't know this chain yet
-      await ethereum.request({
-        method: 'wallet_addEthereumChain',
-        params: [
-          {
-            chainId: chainIdHex,
-            chainName: CHAIN_NAME,
-            rpcUrls: [CHAIN_RPC_URL],
-            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-          },
-        ],
-      })
+    const id = toQuantity(CHAIN_ID)
+    try { await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] }) }
+    catch (err) {
+      if (err.code !== 4902) throw err
+      await ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: id, chainName: CHAIN_NAME,
+        rpcUrls: [CHAIN_RPC_URL], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }] })
     }
   }, [])
-
-  const claim = useCallback(async () => {
-    const contract = await jukeCoin(true)
-    const tx = await contract.claimTokens()
-    await tx.wait()
-    await refresh()
-  }, [refresh])
-
-  /** Sends payForPlay and waits for it to be mined. Returns the transaction hash. */
-  const payForPlay = useCallback(
-    async (songId, playId, onSubmitted) => {
-      const contract = await jukeCoin(true)
-      const tx = await contract.payForPlay(songId, playId)
-      onSubmitted?.(tx.hash)
-      const receipt = await tx.wait()
-      await refresh()
-      return receipt.hash
-    },
-    [refresh],
-  )
-
-  const value = useMemo(
-    () => ({
-      hasWallet: Boolean(ethereum),
-      configured: Boolean(JUKECOIN_ADDRESS),
-      account,
-      onCorrectChain,
-      ready,
-      balance,
-      nextClaimAt,
-      connecting,
-      readError,
-      connect,
-      switchNetwork,
-      claim,
-      payForPlay,
-    }),
-    [account, onCorrectChain, ready, balance, nextClaimAt, connecting, readError, connect, switchNetwork, claim, payForPlay],
-  )
-
+  const send = useCallback(async (method, args = [], submitted) => {
+    const provider = new BrowserProvider(ethereum)
+    if ((await provider.getNetwork()).chainId !== BigInt(CHAIN_ID)) throw new Error('Switch to the configured network.')
+    const signer = await provider.getSigner()
+    if ((await signer.getAddress()).toLowerCase() !== account?.toLowerCase()) throw new Error('The selected wallet changed. Retry the action.')
+    const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, signer)
+    const tx = await contract[method](...args)
+    await submitted?.(tx.hash)
+    let receipt
+    try { receipt = await tx.wait(1, 120_000) }
+    catch (err) {
+      if (err.code !== 'TRANSACTION_REPLACED' || err.cancelled || !err.receipt) throw err
+      receipt = err.receipt; await submitted?.(receipt.hash)
+    }
+    if (!receipt || receipt.status !== 1) throw new Error('Transaction failed.')
+    // The polling effect refreshes balances without racing a wallet/network switch.
+    return receipt
+  }, [account])
+  const claim = useCallback(() => send('claimTokens'), [send])
+  const value = useMemo(() => ({ hasWallet: Boolean(ethereum), configured: Boolean(JUKECOIN_ADDRESS),
+    account, onCorrectChain, ready, balance, nextClaimAt, connecting, readError, connect, signMessage,
+    switchNetwork, claim, send, refresh }),
+  [account, onCorrectChain, ready, balance, nextClaimAt, connecting, readError, connect, signMessage, switchNetwork, claim, send, refresh])
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>
 }

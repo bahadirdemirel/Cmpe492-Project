@@ -24,7 +24,7 @@ STREAM_TOKEN_MAX_AGE = 10 * 60
 
 
 class SongListView(generics.ListAPIView):
-    queryset = Song.objects.all()
+    queryset = Song.objects.filter(published=True)
     serializer_class = SongSerializer
 
 
@@ -37,7 +37,7 @@ class PlayCreateView(APIView):
                 {'detail': 'Payments are not configured on the server (JUKECOIN_ADDRESS is empty).'},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        song = get_object_or_404(Song, pk=pk)
+        song = get_object_or_404(Song, pk=pk, published=True)
         play = Play.objects.create(user=request.user, song=song)
         return Response(PlaySerializer(play).data, status=status.HTTP_201_CREATED)
 

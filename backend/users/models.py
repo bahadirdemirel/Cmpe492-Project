@@ -1,6 +1,7 @@
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import RegexValidator
 from django.db import models
+import uuid
 
 ethereum_address_validator = RegexValidator(
     regex=r'^0x[a-fA-F0-9]{40}$',
@@ -28,3 +29,12 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+
+class WalletChallenge(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    address = models.CharField(max_length=42)
+    message = models.TextField()
+    user = models.ForeignKey(User, null=True, on_delete=models.CASCADE)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True)

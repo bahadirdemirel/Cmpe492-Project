@@ -14,6 +14,11 @@ export function describeError(err) {
     return 'You rejected the request in MetaMask.'
   }
   switch (err?.revert?.name) {
+    case 'VotingClosed': return 'That voting window has closed. Refresh and vote in the next round.'
+    case 'CapacityReached': return 'This voting round reached its candidate or voter limit.'
+    case 'InvalidSong': return 'This song cannot enter that slot. Check its duration and deployment.'
+    case 'InvalidListen': return 'This listen was already paid. Check the saved transaction.'
+    case 'RoundNotReady': return 'That round is not ready, or another keeper already processed it. Refresh the data.'
     case 'FaucetCooldownActive': {
       const at = new Date(Number(err.revert.args[0]) * 1000)
       return `You already claimed today. Try again after ${at.toLocaleString()}.`
