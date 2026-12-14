@@ -112,7 +112,7 @@ npm.cmd run dev
 
 Adres: [http://localhost:5173](http://localhost:5173).
 
-## 2. 10 dakika ve 1 saat ayarı
+## 2. 10 dakika, 1 saat ve tekrar engeli ayarı
 
 Varsayılan dilim **600 saniyedir**. Deploy parametresiyle **3600** yapılabilir.
 Aralık mevcut deployment içinde değiştirilemez; yeni parametre yeni deployment gerektirir.
@@ -121,7 +121,7 @@ Yeni test kontratına geçmek, eski test token bakiyelerini yeni kontrata taşı
 Örneğin `contracts/parameters.hour.json` dosyası:
 
 ```json
-{"JukeCoinModule":{"windowSeconds":3600}}
+{"JukeCoinModule":{"windowSeconds":3600,"repeatCooldownRounds":1}}
 ```
 
 ```powershell
@@ -130,6 +130,16 @@ npx.cmd hardhat ignition deploy ignition/modules/JukeCoin.ts --network localhost
 
 Manuel testi hızlandırmak için aynı dosyada `windowSeconds: 30` kullanılabilir.
 API/web/keeper adreslerini yeni deploy adresiyle eşitle. Sayfayı yenile.
+
+**14 Aralık güncellemesi için yeni kontrat deploy et.** Eski deployment delegasyon,
+istatistik ve tekrar engeli fonksiyonlarını içermiyor; yalnızca webi yeniden başlatmak
+yeterli değil. Ignition iki constructor parametresini kendisi verir. Eski kontrattaki
+JUKE, şarkı kayıtları ve tur geçmişi yeni kontrata taşınmaz. Veritabanını silme;
+API yeni deployment'ın şarkılarını ayrı kapsamda indeksler. Yeni Django migration yok.
+
+`repeatCooldownRounds` varsayılan **1**, izin verilen aralık **0–24**. 1 olduğunda
+tur N için seçilen parça N+1 için oy alamaz; N+2 için yeniden oy alabilir. 0 bu engeli
+kapatır. Bu ayar da deployment boyunca sabittir.
 
 ## 3. Senaryo: yükleyici URL ekliyor ve profilinde görüyor
 
@@ -209,6 +219,11 @@ keeper ayrıca test blokları üretir.
 6. Playlistten şarkı çıkarmak zincirdeki şarkı kaydını veya diğer kullanıcıların listesini silmemeli.
 7. Playlist sırası kişiseldir; global sıra ücretli oylama sonucundan gelir.
 
+Paylaşım bağlantısında oturum açmış kullanıcı artık **Listen** ve **Vote** düğmelerini
+görür. Misafir için giriş bağlantısı görünür; girişten sonra aynı playliste dönülür.
+Bu sayfadan alınan oylar ortak global tura gider; playlist için ayrı bir yerel yayın
+veya ayrı oy havuzu oluşturulmaz. Başka kullanıcının playlistini düzenleme yetkisi verilmez.
+
 ## 8. İşlem kurtarma
 
 - İşlem gönderildiğinde hash yerel tarayıcı depolamasına yazılır. Sayfayı yenilersen Pending kutusu geri gelir.
@@ -258,3 +273,90 @@ Kapatmak için Terminal A'nın yazdırdığı `run_path` değerini kullan:
 Test sonuçları ve loglar `qa/web/runtime/` altında, Git dışında tutulur. Hosted CI
 ancak sen push yaptıktan sonra çalışır. Test geri bildiriminde adımı, beklenen/olan
 davranışı ve varsa transaction hash'ini gönderebilirsin; özel anahtar veya auth token gerekmez.
+
+## 10. Senaryo: Ayşe, Mehmet'e sınırlı oy yetkisi veriyor
+
+İki ayrı cüzdan ve tarayıcı profili kullan. İkisinde de ağ gas ücreti için test ETH'si
+olsun. Ayşe'nin JUKE'si olmalı; Mehmet'in delege oyu için JUKE sahibi olması gerekmez.
+Tur değişiminden hemen önce başlamamak için en az birkaç dakika kalmışken dene.
+
+1. Ayşe **Profile → Voting delegation** bölümüne Mehmet'in cüzdan adresini girer.
+2. **Votes per round = 5**, **Active rounds = 2** seçer ve **Authorize / update delegate**
+   işlemini MetaMask'ta onaylar. Bu işlemde JUKE harcanmaz; gas ödenir.
+3. Beklenen: Mehmet'in adresi, bu tur için **5/5** kalan oy ve yetkinin biteceği tur görünür.
+4. Mehmet kendi hesabında **Profile → Cast votes as a delegate** bölümüne Ayşe'nin
+   adresini girip **Use delegated voting** der. Kalan yetki ve Ayşe'nin JUKE bakiyesi okunur.
+5. Library veya Favorites'e geçer, **Votes per transaction = 3** yapar ve uygun bir
+   şarkının **Delegate vote +3** düğmesine basıp kendi MetaMask'ında onaylar.
+6. Beklenen: Ayşe'nin cüzdanından **0.003 JUKE** gider. Mehmet'in JUKE'si değişmez;
+   işlemin gas'ını Mehmet öder. Kalan delege hakkı **2** olur. Oylar Ayşe'nin finanse ettiği
+   oylar olarak kaydedilir ve global toplam oya yalnızca bir kez eklenir.
+7. Mehmet aynı turda +3 oy daha almaya çalışır: kalan 2 sınırını aşan işlem alınmamalı.
+   Miktarı 2 yapınca işlem yapılabilmeli. Farklı şarkılara verilen delege oyları da aynı
+   tur başına 5 sınırını paylaşır.
+8. Ayşe hâlâ kendi cüzdanıyla normal oy alabilir. Kendi verdiği oylar delegeye ayrılmış
+   5 sınırından bağımsızdır ve ayrıca ücretlendirilir.
+9. Delege oy verilen şarkı seçilmezse tam JUKE iadesi **Ayşe'ye** dönmeli. Mehmet'e
+   iade gelmemeli. Ağ gas ücreti iade edilmez.
+10. Mehmet **Use my wallet / Use my own votes** ile normal oy moduna döner. Bireysel
+    **Listen** işlemi delege modunda da her zaman dinleyenin kendi cüzdanından ödenir.
+
+Yetki yalnızca ücretli oy içindir. Genel ERC20 harcama izni, şarkı kaydetme yetkisi,
+özel anahtar paylaşımı veya alt delegasyon verilmez. Birden çok kişinin yetkilendirdiği
+delege, her sahibin adresini ayrı seçerek işlem yapar; her sahibin bütçesi ayrıdır.
+
+## 11. Senaryo: iptal, süre sonu ve limit yenileme
+
+1. Yukarıdaki yetkiden 3 oy harcandıktan sonra Ayşe **Revoke delegation** işlemini onaylar.
+2. İptal zincire girince Mehmet yeni delege oyu alamamalı. İptal önceki oyları geri almaz.
+3. Ayşe aynı turda tekrar 5 sınırıyla yetki verirse kalan **2** olmalı; limit yeniden 5'e
+   sıfırlanmamalı. Delege adresini değiştirmek de bu turdaki harcamayı sıfırlamaz.
+4. Yetki devam ediyorsa sonraki turda yeni 5 oy hakkı açılır. Belirtilen son turun
+   bitiminden sonra delege işlemi alınmamalı; yeni yetki gerekir.
+5. Yanlış delege, yanlış sahip, yetersiz sahip bakiyesi veya kapanmış tur nedeniyle
+   başarısız işlem JUKE harcamamalı ve delege limitini tüketmemeli. Olası gas kalır.
+6. İşlemden sonra sayfayı yenile: **Check transaction** ile sonuç okunmalı; ikinci
+   ödeme gönderilmemeli. Bu kurtarma hem yetki güncellemesi hem de delege oyu için çalışır.
+
+Bir yetki en fazla **1000 oy/tur**, en fazla **144 tur** için verilebilir. Turun sonuna
+yakın hazırlanan yetkinin ilk turu çok kısa olabilir; bitiş, işlemin zincire girdiği
+tura ve formdaki seçime göre doğrulanır.
+
+## 12. Senaryo: aynı parça art arda seçilmiyor
+
+1. `repeatCooldownRounds = 1` ile deploy et. Tur 1'de A'ya oy al ve seçilmesini bekle.
+2. A'nın tur 2 oy düğmesi kapalı olmalı; **votes reopen in round #3** yazmalı.
+   Doğrudan ve delege oyları aynı kurala tabidir. Bireysel dinleme açık kalır.
+3. Tur 3 başladığında A yeniden oylanabilir. Yükleyici kendi şarkısına da aynı kurallarla oy verebilir.
+4. Gecikme senaryosu: keeper kapalıyken tur 1'de A'ya oy ver. Tur 2 başladığında tur 1
+   henüz finalize edilmeden A'ya tekrar oy ver. Tur 1 ve 2'yi sırayla finalize edip
+   iadeleri işle. A tur 1'de seçildiğinden tur 2'de seçilmemeli; tur 2'deki tüm oyları
+   ödeyen cüzdanlara tam iade edilmeli.
+5. Dolgu yayını yakın zamanda seçilen parçaları, başka uygun şarkı varsa atlar.
+   Kütüphanede alternatif kalmazsa yayını sürdürmek için tüm kütüphaneye döner;
+   bu istisna oylanarak seçilen listeyi etkilemez.
+6. Engeli kapatmak için yeni test deployment'ında `repeatCooldownRounds = 0` kullan.
+
+## 13. Senaryo: tur geçmişi ve sıralamalar
+
+1. A'ya toplam 5 oy (3'ü delege), B'ye 4 oy, C'ye 2 oy ver. Süreleri A+C sığacak,
+   A+B sığmayacak şekilde seç. Tur kapanıp keeper ödemeleri bitirsin.
+2. **History** sekmesinde bu tur numarasını seç. A, B, C toplam oylarına göre sıralanmalı;
+   A'da **5 votes (3 delegated)** görünmeli. Delege oyları eklenerek 8 yapılmamalı.
+3. Seçilen süre, seçilen gerçek yayın sırası ve ödeme/iade durumları görünmeli.
+   B için tam iadenin tamamlandığı görünmeli. Oy veren kendi hesabında **Your vote results**
+   altında normal ve delege tarafından kendi cüzdanından alınmış oyların toplamını görmeli.
+4. Aynı turda bireysel ücretli dinlemeler yap. Eşit toplam oyda daha fazla **paid listens**
+   olan şarkı chart'ta öne geçer. Oy ve dinleme eşitse daha yeni kayıt öne geçer.
+   Bu eşitlik kuralları global yayın sırasını değiştirmez; yayın eşit oyda ilk oy sırasını korur.
+5. **Uploader chart** aynı cüzdanın şarkılarını birleştirir; oylar, delege oyları ve ücretli
+   dinlemeler toplanır. Yükleyici için ayrı ticari hesap türü yoktur.
+6. Yeni tura geçip eski turu tekrar aç: eski oy/dinleme sayıları değişmemeli. Oturumu veya
+   sayfayı kapatmak geçmişi silmez; veri kontrattan gelir.
+7. Başka eski tur numarası veya Older/Newer ile daha eski turlara git. Boş turda boş chart,
+   bitmemiş tur numarasında doğrulama hatası görünmeli. Settlement bekliyorsa **Refresh round** kullan.
+
+Chart toplam oyları, sonradan iade edilenler dahil, turdaki ilgiyi gösterir. Engagement
+şimdilik zincirdeki ücretli bireysel dinleme işlemi sayısıdır; global yayını kaç kişinin
+dinlediğine veya dış URL'deki oynatmalara dair ölçüm yapılmaz. Ek ödül havuzu veya yeni
+token dağıtım formülü eklenmedi; kazanç mevcut dinleme ve seçilen şarkıların oy ödemeleridir.

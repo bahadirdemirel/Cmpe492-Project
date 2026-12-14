@@ -1,4 +1,5 @@
-const events = { registerSong: 'SongRegistered', listen: 'ListenPaid', vote: 'VotesPurchased' }
+const events = { registerSong: 'SongRegistered', listen: 'ListenPaid', vote: 'VotesPurchased',
+  voteFor: 'DelegatedVotesPurchased', setVotingDelegate: 'VotingDelegateSet' }
 
 export function parseAction(value) {
   try {

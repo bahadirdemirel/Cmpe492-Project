@@ -13,6 +13,10 @@ Boğaziçi University Computer Engineering graduation project: a community Web3 
 - Fixed 10-minute slots by default. Descending vote order, whole tracks only, total duration within the slot.
 - Votes for selected tracks pay their uploaders. Votes for excluded tracks return in full to the voters' wallets.
 - Permissionless on-chain finalization and bounded refund batches. A local development keeper automates them.
+- Revocable voting delegation with an owner-defined per-round spending cap and an expiry; refunds go to the paying owner.
+- Configurable recent-selection cooldown, enforced on-chain for both direct and delegated votes.
+- Historical round results plus song/uploader charts using votes, paid-listen engagement and registration recency.
+- Shared playlist visitors can sign in and listen or buy votes for the global next slot.
 
 Registration currently costs 0.01 JUKE, burned directly from the registering wallet.
 Global listening is free. Public URLs can also be accessed outside this application;
@@ -94,6 +98,26 @@ themselves just because a deadline passes.
 `JukeCoinModule` takes the `windowSeconds` deployment parameter, default 600.
 Use 3600 for one-hour slots. This is immutable per deployment. See the manual
 guide for the parameter file and deployment command.
+
+`repeatCooldownRounds` defaults to 1 (range 0–24). A song selected for round N
+cannot be selected again for N+1; it becomes eligible for N+2. Set 0 to disable.
+If a delayed finalization activates cooldown after votes have been purchased,
+those votes receive the same full-wallet refund as other excluded tracks.
+Filler avoids recent selections when other songs exist; it falls back to the
+whole library if needed to keep a small library playing.
+
+**The updated contract requires a new deployment.** The constructor now takes
+`windowSeconds` and `repeatCooldownRounds`; the Ignition module supplies defaults.
+Update API/web/keeper addresses together. Old token balances, registrations,
+delegations and round history remain on the old contract; they are not migrated.
+
+Delegation authorizes only `voteFor`, not ERC20 transfers or general wallet access.
+The owner chooses 1–1000 votes per round and an expiry covering 1–144 rounds.
+The delegate pays native gas; JUKE is charged directly to the owner's wallet.
+Revoking, renewing or changing a delegate does not reset the round's spent cap.
+Direct votes remain independent of this delegated cap. Charts count delegated
+votes once inside total votes, then break ties by paid listens and newer
+registrations. Broadcast selection still sorts only by total votes.
 
 ## Checks
 

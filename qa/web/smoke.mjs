@@ -56,7 +56,7 @@ try {
   assert.equal((await provider.getNetwork()).chainId, 31337n)
   const artifact = JSON.parse(await readFile(new URL('../../contracts/artifacts/contracts/CommunityJukebox.sol/CommunityJukebox.json', import.meta.url), 'utf8'))
   const owner = await provider.getSigner(0)
-  const box = await new ethers.ContractFactory(artifact.abi, artifact.bytecode, owner).deploy(30)
+  const box = await new ethers.ContractFactory(artifact.abi, artifact.bytecode, owner).deploy(30, 1)
   await box.waitForDeployment()
   assert.equal((await box.getAddress()).toLowerCase(), '0x5fbdb2315678afecb367f032d93f642f64180aa3', 'Use a fresh isolated node')
   const wallets = [ethers.Wallet.createRandom(), ethers.Wallet.createRandom(), ethers.Wallet.createRandom()]
@@ -110,7 +110,8 @@ try {
     round = await box.currentVotingRound()
   }
   await check('one wallet buys several paid votes and can vote for several songs', async () => {
-    await (await box.connect(aliceSigner).vote(round, ids[0], 3)).wait()
+    await (await box.connect(aliceSigner).setVotingDelegate(bob.address, 3, round)).wait()
+    await (await box.connect(bobSigner).voteFor(alice.address, round, ids[0], 3)).wait()
     await (await box.connect(bobSigner).vote(round, ids[0], 2)).wait()
     await (await box.connect(aliceSigner).vote(round, ids[1], 2)).wait()
     await (await box.connect(bobSigner).vote(round, ids[1], 2)).wait()
@@ -118,6 +119,15 @@ try {
     await (await box.connect(bobSigner).vote(round, ids[2], 1)).wait()
     assert.equal(await box.voteQuantity(round, ids[0], alice.address), 3n)
     assert.equal(await box.balanceOf(await box.getAddress()), amount('0.011'))
+  })
+  await check('delegation uses the owner cap and is revocable without resetting spent votes', async () => {
+    assert.equal(await box.delegatedSpent(round, alice.address), 3n)
+    assert.equal((await box.getDelegation(alice.address, round))[4], 0n)
+    assert.equal(await box.balanceOf(alice.address), amount('999.993'))
+    assert.equal(await box.balanceOf(bob.address), amount('999.995'))
+    await (await box.connect(aliceSigner).setVotingDelegate(ethers.ZeroAddress, 0, 0)).wait()
+    assert.equal((await box.getDelegation(alice.address, round))[0], ethers.ZeroAddress)
+    assert.equal(await box.delegatedSpent(round, alice.address), 3n)
   })
   await check('favorites remain personal and playlists stay private until shared', async () => {
     const library = await request('/library/', { token: sessions[1].token })
@@ -159,6 +169,14 @@ try {
     assert.equal(broadcast[3], round)
     assert.equal(broadcast[4], true)
     assert.ok((await box.getRound(round))[2].includes(broadcast[0]))
+  })
+  await check('historical charts preserve total votes and their delegated subset on-chain', async () => {
+    const stats = await box.getSongStats(round, ids)
+    assert.deepEqual(stats[0].map(Number), [5, 4, 2])
+    assert.deepEqual(stats[1].map(Number), [3, 0, 0])
+    assert.equal(await box.repeatCooldownRounds(), 1n)
+    const selected = (await box.getRound(round))[2]
+    for (const id of selected) assert.equal(await box.lastSelectedRound(id), round)
   })
   const browser = await request('/auth/register/', { method: 'POST', body: { username: 'web_ui_qa', password: 'Jukebox-Demo-2026!' }, expected: 201 })
   assert.ok(browser.user.id)

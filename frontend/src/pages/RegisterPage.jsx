@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/auth-context.js'
 import { AuthLayout, Field, FormError } from '../components/AuthLayout.jsx'
 
@@ -8,6 +8,7 @@ const EMPTY_FORM = { username: '', email: '', password: '', confirmPassword: '' 
 export default function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [form, setForm] = useState(EMPTY_FORM)
   const [fieldErrors, setFieldErrors] = useState({})
   const [formError, setFormError] = useState('')
@@ -32,7 +33,7 @@ export default function RegisterPage() {
         email: form.email.trim(),
         password: form.password,
       })
-      navigate('/dashboard', { replace: true })
+      navigate(location.state?.from?.pathname ?? '/dashboard', { replace: true })
     } catch (err) {
       setFieldErrors(err.fieldErrors?.() ?? {})
       setFormError(err.message)
@@ -46,7 +47,7 @@ export default function RegisterPage() {
       subtitle="Sign up to browse the library and request songs."
       footer={
         <>
-          Already have an account? <Link to="/login">Log in</Link>
+          Already have an account? <Link to="/login" state={location.state}>Log in</Link>
         </>
       }
     >

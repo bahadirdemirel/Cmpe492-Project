@@ -11,6 +11,7 @@ contract CommunityJukebox is JukeCoin {
     uint256 public constant MAX_CANDIDATES = 24;
     uint256 public constant MAX_VOTERS_PER_SONG = 64;
     uint256 public immutable windowSeconds;
+    uint256 public immutable repeatCooldownRounds;
     uint256 public immutable epoch;
     uint256 public songCount;
     uint256 public lastFinalizedRound;
@@ -34,6 +35,13 @@ contract CommunityJukebox is JukeCoin {
     mapping(uint256 => mapping(uint256 => bool)) public isSelected;
     mapping(uint256 => mapping(uint256 => mapping(address => bool))) public refunded;
     mapping(address => mapping(bytes32 => bool)) public usedListenIds;
+    struct Delegation { address delegate; uint256 votesPerRound; uint256 expiresAfterRound; }
+    mapping(address => Delegation) public votingDelegations;
+    mapping(uint256 => mapping(address => uint256)) public delegatedSpent;
+    mapping(uint256 => mapping(uint256 => uint256)) public delegatedVoteCount;
+    mapping(uint256 => mapping(uint256 => uint256)) public paidListenCount;
+    mapping(uint256 => uint256) public registeredAt;
+    mapping(uint256 => uint256) public lastSelectedRound;
 
     event SongRegistered(uint256 indexed songId, address indexed uploader);
     event ListenPaid(address indexed listener, uint256 indexed songId, bytes32 indexed listenId, address uploader, uint256 amount);
@@ -41,6 +49,8 @@ contract CommunityJukebox is JukeCoin {
     event RoundFinalized(uint256 indexed roundId, uint256[] selected, uint256 usedDurationMs);
     event VoteRefunded(uint256 indexed roundId, uint256 indexed songId, address indexed voter, uint256 amount);
     event CreatorPaid(uint256 indexed roundId, uint256 indexed songId, address indexed uploader, uint256 amount);
+    event VotingDelegateSet(address indexed owner, address indexed delegate, uint256 votesPerRound, uint256 expiresAfterRound);
+    event DelegatedVotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address delegate, uint256 quantity, uint256 amount);
     error InvalidSong();
     error InvalidMetadata();
     error InvalidWindow();
@@ -49,10 +59,15 @@ contract CommunityJukebox is JukeCoin {
     error CapacityReached();
     error RoundNotReady();
     error InvalidListen();
+    error InvalidDelegation();
+    error DelegationLimitExceeded();
+    error SongCoolingDown(uint256 eligibleRound);
 
-    constructor(uint256 intervalSeconds) {
+    constructor(uint256 intervalSeconds, uint256 cooldownRounds) {
         if (intervalSeconds < 30 || intervalSeconds > 1 days) revert InvalidWindow();
+        if (cooldownRounds > 24) revert InvalidWindow();
         windowSeconds = intervalSeconds;
+        repeatCooldownRounds = cooldownRounds;
         epoch = block.timestamp;
     }
 
@@ -65,6 +80,7 @@ contract CommunityJukebox is JukeCoin {
         _burn(msg.sender, UPLOAD_PRICE);
         id = ++songCount;
         songs[id] = SongInfo(url, title, artist, durationMs, msg.sender);
+        registeredAt[id] = block.timestamp;
         emit SongRegistered(id, msg.sender);
     }
 
@@ -79,6 +95,7 @@ contract CommunityJukebox is JukeCoin {
         if (listenId == bytes32(0) || usedListenIds[msg.sender][listenId]) revert InvalidListen();
         usedListenIds[msg.sender][listenId] = true;
         _transfer(msg.sender, songs[songId].uploader, PLAY_PRICE);
+        ++paidListenCount[currentVotingRound()][songId];
         emit ListenPaid(msg.sender, songId, listenId, songs[songId].uploader, PLAY_PRICE);
     }
 
@@ -88,23 +105,88 @@ contract CommunityJukebox is JukeCoin {
     }
 
     function vote(uint256 roundId, uint256 songId, uint256 quantity) external {
+        purchaseVotes(msg.sender, roundId, songId, quantity, false);
+    }
+
+    /// @notice A revocable, expiring voting mandate; never a token transfer allowance.
+    /// A delegate pays gas, but only the owner's explicitly capped JUKE vote budget.
+    function setVotingDelegate(address delegate, uint256 votesPerRound, uint256 expiresAfterRound) external {
+        if (delegate == address(0)) {
+            if (votesPerRound != 0 || expiresAfterRound != 0) revert InvalidDelegation();
+            delete votingDelegations[msg.sender];
+        } else {
+            uint256 active = currentVotingRound();
+            if (delegate == msg.sender || delegate == address(this) || votesPerRound == 0 || votesPerRound > 1000
+                || expiresAfterRound < active || expiresAfterRound > active + 143) revert InvalidDelegation();
+            votingDelegations[msg.sender] = Delegation(delegate, votesPerRound, expiresAfterRound);
+        }
+        // Changing/revoking a mandate never resets the round's already spent budget.
+        emit VotingDelegateSet(msg.sender, delegate, votesPerRound, expiresAfterRound);
+    }
+
+    function getDelegation(address owner, uint256 roundId) external view returns (
+        address delegate, uint256 votesPerRound, uint256 expiresAfterRound, uint256 spent, uint256 remaining
+    ) {
+        Delegation storage mandate = votingDelegations[owner];
+        spent = delegatedSpent[roundId][owner];
+        if (mandate.delegate != address(0) && roundId <= mandate.expiresAfterRound && mandate.votesPerRound > spent) {
+            remaining = mandate.votesPerRound - spent;
+        }
+        return (mandate.delegate, mandate.votesPerRound, mandate.expiresAfterRound, spent, remaining);
+    }
+
+    function voteFor(address owner, uint256 roundId, uint256 songId, uint256 quantity) external {
+        if (roundId != currentVotingRound()) revert VotingClosed();
+        Delegation storage mandate = votingDelegations[owner];
+        if (mandate.delegate != msg.sender || roundId > mandate.expiresAfterRound) revert InvalidDelegation();
+        if (quantity == 0 || quantity > 1000) revert InvalidVoteQuantity();
+        if (delegatedSpent[roundId][owner] + quantity > mandate.votesPerRound) revert DelegationLimitExceeded();
+        delegatedSpent[roundId][owner] += quantity;
+        purchaseVotes(owner, roundId, songId, quantity, true);
+        emit DelegatedVotesPurchased(roundId, songId, owner, msg.sender, quantity, quantity * VOTE_PRICE);
+    }
+
+    function purchaseVotes(address payer, uint256 roundId, uint256 songId, uint256 quantity, bool delegated) private {
         if (roundId != currentVotingRound()) revert VotingClosed();
         if (songId == 0 || songId > songCount || songs[songId].durationMs > windowSeconds * 1000) revert InvalidSong();
+        if (coolingDown(songId, roundId)) revert SongCoolingDown(lastSelectedRound[songId] + repeatCooldownRounds + 1);
         if (quantity == 0 || quantity > 1000) revert InvalidVoteQuantity();
         RoundInfo storage round = rounds[roundId];
         if (voteCount[roundId][songId] == 0) {
             if (round.candidates.length == MAX_CANDIDATES) revert CapacityReached();
             round.candidates.push(songId);
         }
-        if (voteQuantity[roundId][songId][msg.sender] == 0) {
+        if (voteQuantity[roundId][songId][payer] == 0) {
             if (voters[roundId][songId].length == MAX_VOTERS_PER_SONG) revert CapacityReached();
-            voters[roundId][songId].push(msg.sender);
+            voters[roundId][songId].push(payer);
         }
         uint256 cost = quantity * VOTE_PRICE;
-        _transfer(msg.sender, address(this), cost);
+        _transfer(payer, address(this), cost);
         voteCount[roundId][songId] += quantity;
-        voteQuantity[roundId][songId][msg.sender] += quantity;
-        emit VotesPurchased(roundId, songId, msg.sender, quantity, cost);
+        voteQuantity[roundId][songId][payer] += quantity;
+        if (delegated) delegatedVoteCount[roundId][songId] += quantity;
+        emit VotesPurchased(roundId, songId, payer, quantity, cost);
+    }
+
+    function coolingDown(uint256 songId, uint256 roundId) private view returns (bool) {
+        uint256 last = lastSelectedRound[songId];
+        return last != 0 && roundId <= last + repeatCooldownRounds;
+    }
+
+    /// @notice Bounded chart reads; votes include direct and delegated votes exactly once.
+    function getSongStats(uint256 roundId, uint256[] calldata ids) external view returns (
+        uint256[] memory votes, uint256[] memory delegated, uint256[] memory listens,
+        uint256[] memory registrations, uint256[] memory lastSelected
+    ) {
+        if (ids.length > 100) revert CapacityReached();
+        votes = new uint256[](ids.length); delegated = new uint256[](ids.length);
+        listens = new uint256[](ids.length); registrations = new uint256[](ids.length); lastSelected = new uint256[](ids.length);
+        for (uint256 i; i < ids.length; ++i) {
+            uint256 id = ids[i];
+            if (id == 0 || id > songCount) revert InvalidSong();
+            votes[i] = voteCount[roundId][id]; delegated[i] = delegatedVoteCount[roundId][id];
+            listens[i] = paidListenCount[roundId][id]; registrations[i] = registeredAt[id]; lastSelected[i] = lastSelectedRound[id];
+        }
     }
 
     function getRound(uint256 roundId) external view returns (
@@ -138,10 +220,12 @@ contract CommunityJukebox is JukeCoin {
         for (uint256 i; i < ordered.length; ++i) {
             uint256 id = ordered[i];
             uint256 duration = songs[id].durationMs;
-            if (round.usedDurationMs + duration <= budget) {
+            // Late finalization may discover a cooldown after votes were bought: refund those votes.
+            if (!coolingDown(id, roundId) && round.usedDurationMs + duration <= budget) {
                 round.selected.push(id);
                 isSelected[roundId][id] = true;
                 round.usedDurationMs += duration;
+                lastSelectedRound[id] = roundId;
             }
         }
         round.finalized = true;
@@ -204,11 +288,18 @@ contract CommunityJukebox is JukeCoin {
         }
         // Fill unused time with library rotation; only filler may be cut at a slot boundary.
         uint256 total;
-        for (uint256 id = 1; id <= songCount; ++id) total += songs[id].durationMs;
+        for (uint256 id = 1; id <= songCount; ++id) {
+            if (!coolingDown(id, slotId)) total += songs[id].durationMs;
+        }
+        // A tiny library must still keep broadcasting. Cooldown is strict for voted selection;
+        // filler only falls back to all songs when no non-recent song exists.
+        bool useAll = total == 0;
+        if (useAll) for (uint256 id = 1; id <= songCount; ++id) total += songs[id].durationMs;
         uint256 elapsed = timestampMs - cursor;
         uint256 loops = elapsed / total;
         cursor += loops * total;
         for (uint256 id = 1; id <= songCount; ++id) {
+            if (!useAll && coolingDown(id, slotId)) continue;
             uint256 end = cursor + songs[id].durationMs;
             if (timestampMs < end) {
                 uint256 slotEnd = slotStart + windowSeconds * 1000;

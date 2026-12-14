@@ -18,6 +18,9 @@ export function describeError(err) {
     case 'CapacityReached': return 'This voting round reached its candidate or voter limit.'
     case 'InvalidSong': return 'This song cannot enter that slot. Check its duration and deployment.'
     case 'InvalidListen': return 'This listen was already paid. Check the saved transaction.'
+    case 'InvalidDelegation': return 'The voting mandate is missing, expired or belongs to another delegate. Check the owner and expiry.'
+    case 'DelegationLimitExceeded': return 'This purchase exceeds the owner’s remaining delegated votes for this round.'
+    case 'SongCoolingDown': return `This song can receive votes again in round #${err.revert.args[0]}.`
     case 'RoundNotReady': return 'That round is not ready, or another keeper already processed it. Refresh the data.'
     case 'FaucetCooldownActive': {
       const at = new Date(Number(err.revert.args[0]) * 1000)

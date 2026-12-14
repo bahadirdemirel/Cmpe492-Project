@@ -21,7 +21,7 @@ export default function LoginPage() {
     setFormError('')
     try {
       await walletSession(wallet)
-      navigate('/dashboard', { replace: true })
+      navigate(location.state?.from?.pathname ?? '/dashboard', { replace: true })
     } catch (err) {
       setFormError(err.shortMessage || err.message)
     } finally {
@@ -50,7 +50,7 @@ export default function LoginPage() {
       subtitle="Welcome back. Log in to pick the next song."
       footer={
         <>
-          No account yet? <Link to="/register">Create one</Link>
+          No account yet? <Link to="/register" state={location.state}>Create one</Link>
         </>
       }
     >
