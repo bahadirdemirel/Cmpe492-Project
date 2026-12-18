@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { playableAudioUrl } from '../music/audio-source.js'
 
 const formatTime = (seconds) =>
   Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00'
@@ -54,7 +55,7 @@ export function PaidPlayer({ track, src, onDone }) {
       {error && <p className="field-error">{error}</p>}
       <audio
         ref={audioRef}
-        src={src}
+        src={playableAudioUrl(src)}
         preload="auto"
         onTimeUpdate={(e) => setProgress({ current: e.currentTarget.currentTime, duration: e.currentTarget.duration })}
         onLoadedMetadata={(e) => setProgress({ current: 0, duration: e.currentTarget.duration })}

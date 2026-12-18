@@ -1,4 +1,4 @@
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/+$/, '')
+export const API_URL = (import.meta.env?.VITE_API_URL || 'http://localhost:8000/api').replace(/\/+$/, '')
 
 export class ApiError extends Error {
   constructor(message, status, data = null) {
@@ -32,7 +32,8 @@ function summarize(data, status) {
 
 export async function apiRequest(path, { method = 'GET', body, token, signal } = {}) {
   const headers = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Token ${token}`
 
   let response
@@ -40,7 +41,7 @@ export async function apiRequest(path, { method = 'GET', body, token, signal } =
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal,
     })
   } catch (err) {

@@ -19,6 +19,39 @@
   background: var(--bg);
 }
 
+.jukebox-main { max-width: 1180px; padding-bottom: 11rem; }
+.tabs, .toolbar, .inline-form, .track-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.tabs { margin: 1.5rem 0; }
+.panel { padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin: 1rem 0; }
+.panel h2 { margin-top: 0; font-size: 1.1rem; }
+.suno-preview { display: block; border: 0; border-radius: var(--radius); margin: 1rem 0; }
+.notice { padding: .9rem 1rem; background: var(--accent-soft); border-radius: var(--radius); margin: .8rem 0; }
+.toolbar { margin: 1rem 0; }
+.section-help { margin: .8rem 0 1rem; }
+.stack-form { display: grid; gap: 1rem; max-width: 42rem; }
+.stack-form label, .inline-form label { display: grid; gap: .3rem; }
+input, select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: .55rem .7rem; border-radius: 6px; max-width: 100%; min-width: 0; }
+.toolbar > input { flex: 1; }
+.inline-form input { width: 9rem; }
+.transaction-hash { overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: .8rem; }
+.topbar-user > span { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-label { font-size: .75rem; color: var(--success); font-weight: 700; }
+.global-player { z-index: 5; }
+.global-player audio { display: none; }
+.wallet-login { width: 100%; margin-bottom: 1rem; }
+.draft-list { margin-top: 2rem; }
+.shared-playlist { padding-top: 3rem; }
+.shared-playlist h1 { margin-top: 1.5rem; }
+.shared-playlist .track-list { margin-top: 1.5rem; }
+@media (max-width: 760px) {
+  .track { flex-wrap: wrap; }
+  .track-info { flex-basis: 100%; }
+  .track-actions { width: 100%; }
+  .library-header { flex-wrap: wrap; }
+  .jukebox-main { padding-bottom: 14rem; }
+  .global-player .track-info { flex-basis: 100%; }
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #141317;
@@ -353,6 +386,9 @@ input:focus-visible {
 .wallet-panel > p:first-child {
   flex-basis: auto;
 }
+
+.wallet-required { display: grid; gap: .75rem; flex-basis: 100%; }
+.wallet-required label { display: grid; gap: .35rem; }
 
 .wallet-stats {
   display: flex;

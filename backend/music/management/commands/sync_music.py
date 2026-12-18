@@ -5,6 +5,8 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from music.models import AUDIO_EXTENSIONS, Song
+from music.audio import audio_info
+from rest_framework.exceptions import ValidationError
 
 
 def read_metadata(path):
@@ -46,10 +48,19 @@ class Command(BaseCommand):
             if not path.is_file() or path.suffix.lower().lstrip('.') not in AUDIO_EXTENSIONS:
                 continue
             name = path.relative_to(media_root).as_posix()
+            info = {}
+            if path.stat().st_size <= settings.MAX_AUDIO_BYTES:
+                try:
+                    info = audio_info(path.read_bytes(), path.name)
+                except ValidationError:
+                    self.stderr.write(f'  ! Unplayable recording: {name}')
+            audio_fields = {key: value for key, value in info.items() if key in ('duration', 'content_hash')}
             if name in known:
+                if audio_fields:
+                    Song.objects.filter(file=name).update(**audio_fields)
                 continue
             title, artist = read_metadata(path)
-            Song.objects.create(title=title, artist=artist, file=name)
+            Song.objects.create(title=title, artist=artist, file=name, **audio_fields)
             added += 1
             self.stdout.write(f'  + {name}')
 

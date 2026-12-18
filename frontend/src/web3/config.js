@@ -1,20 +1,52 @@
 import { parseUnits } from 'ethers'
 
-export const JUKECOIN_ADDRESS = import.meta.env.VITE_JUKECOIN_ADDRESS || ''
-export const CHAIN_ID = Number(import.meta.env.VITE_CHAIN_ID || 31337)
-export const CHAIN_NAME = import.meta.env.VITE_CHAIN_NAME || 'Hardhat Local'
-export const CHAIN_RPC_URL = import.meta.env.VITE_CHAIN_RPC_URL || 'http://127.0.0.1:8545'
-
-// Mirrors JukeCoin.PLAY_PRICE and FAUCET_AMOUNT
+export const JUKECOIN_ADDRESS = import.meta.env?.VITE_JUKECOIN_ADDRESS || ''
+export const CHAIN_ID = Number(import.meta.env?.VITE_CHAIN_ID || 31337)
+export const CHAIN_NAME = import.meta.env?.VITE_CHAIN_NAME || 'Hardhat Local'
+export const CHAIN_RPC_URL = import.meta.env?.VITE_CHAIN_RPC_URL || 'http://127.0.0.1:8545'
 export const TOKEN_DECIMALS = 18
-export const PLAY_PRICE = parseUnits('0.001', TOKEN_DECIMALS)
-export const FAUCET_AMOUNT = parseUnits('1000', TOKEN_DECIMALS)
-
+export const PLAY_PRICE = parseUnits('0.001', 18)
+export const VOTE_PRICE = parseUnits('0.001', 18)
+export const UPLOAD_PRICE = parseUnits('0.01', 18)
+export const FAUCET_AMOUNT = parseUnits('1000', 18)
 export const JUKECOIN_ABI = [
-  'function balanceOf(address account) view returns (uint256)',
-  'function nextClaimAt(address account) view returns (uint256)',
+  'function balanceOf(address) view returns (uint256)',
   'function claimTokens()',
-  'function payForPlay(uint256 songId, bytes32 playId)',
+  'function nextClaimAt(address) view returns (uint256)',
+  'function epoch() view returns (uint256)',
+  'function windowSeconds() view returns (uint256)',
+  'function songCount() view returns (uint256)',
+  'function getSong(uint256) view returns (tuple(string url,string title,string artist,uint32 durationMs,address uploader))',
+  'function registerSong(string,string,string,uint32) returns (uint256)',
+  'function registerSunoSong(string,string,string,string,uint32) returns (uint256)',
+  'function supportsSunoImport() pure returns (bool)',
+  'function sunoSource(uint256) view returns (string)',
+  'function listen(uint256,bytes32)',
+  'function currentVotingRound() view returns (uint256)',
+  'function vote(uint256,uint256,uint256)',
+  'function voteFor(address,uint256,uint256,uint256)',
+  'function setVotingDelegate(address,uint256,uint256)',
+  'function getDelegation(address,uint256) view returns (address,uint256,uint256,uint256,uint256)',
+  'function getSongStats(uint256,uint256[]) view returns (uint256[],uint256[],uint256[],uint256[],uint256[])',
+  'function voteQuantity(uint256,uint256,address) view returns (uint256)',
+  'function getRound(uint256) view returns (uint256[],uint256[],uint256[],bool,bool,uint256,uint256)',
+  'function lastFinalizedRound() view returns (uint256)',
+  'function nextPayoutRound() view returns (uint256)',
+  'function finalizeRound(uint256)',
+  'function processPayouts(uint256,uint256)',
+  'function getBroadcast() view returns (uint256,uint256,uint256,uint256,bool)',
+  'event SongRegistered(uint256 indexed songId,address indexed uploader)',
+  'event SunoSongRegistered(uint256 indexed songId,address indexed uploader,string sourceUrl)',
+  'event ListenPaid(address indexed listener,uint256 indexed songId,bytes32 indexed listenId,address uploader,uint256 amount)',
+  'event VotesPurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,uint256 quantity,uint256 amount)',
+  'event RoundFinalized(uint256 indexed roundId,uint256[] selected,uint256 usedDurationMs)',
+  'event VoteRefunded(uint256 indexed roundId,uint256 indexed songId,address indexed voter,uint256 amount)',
+  'event CreatorPaid(uint256 indexed roundId,uint256 indexed songId,address indexed uploader,uint256 amount)',
+  'event VotingDelegateSet(address indexed owner,address indexed delegate,uint256 votesPerRound,uint256 expiresAfterRound)',
+  'event DelegatedVotesPurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,address delegate,uint256 quantity,uint256 amount)',
   'error FaucetCooldownActive(uint256 nextClaimAt)',
-  'error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)',
+  'error ERC20InsufficientBalance(address sender,uint256 balance,uint256 needed)',
+  'error VotingClosed()', 'error InvalidSong()', 'error InvalidMetadata()', 'error InvalidListen()',
+  'error InvalidVoteQuantity()', 'error CapacityReached()', 'error RoundNotReady()',
+  'error InvalidDelegation()', 'error DelegationLimitExceeded()',
 ]

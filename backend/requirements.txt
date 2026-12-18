@@ -6,3 +6,7 @@ mutagen==1.48.1
 python-dotenv==1.2.4
 sqlparse==0.6.0
 tzdata==2026.5
+eth-keys==0.8.0
+eth-utils==6.0.0
+eth-hash[pycryptodome]==0.8.0
+eth-abi==6.0.0

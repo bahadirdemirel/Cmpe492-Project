@@ -1,115 +1,40 @@
 import { formatUnits } from 'ethers'
-import { useEffect, useState } from 'react'
-import { CHAIN_NAME, FAUCET_AMOUNT, TOKEN_DECIMALS } from '../web3/config.js'
+import { useState } from 'react'
+import { useAuth } from '../auth/auth-context.js'
 import { describeError, useWallet } from '../web3/wallet-context.js'
-
-const shortAddress = (address) => `${address.slice(0, 6)}…${address.slice(-4)}`
-
-// Uses the viewer's locale (e.g. 1,000.5 in English, 1.000,5 in Turkish). Formatting the decimal
-// string keeps full precision, and truncating never shows more than the wallet actually holds.
-const jukeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3, roundingMode: 'trunc' })
-
-const formatJuke = (amount) => jukeFormat.format(formatUnits(amount, TOKEN_DECIMALS))
+import { CHAIN_ID, CHAIN_NAME, CHAIN_RPC_URL } from '../web3/config.js'
 
 export function WalletPanel() {
   const wallet = useWallet()
+  const { user, walletSession } = useAuth()
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState(null) // { kind: 'error' | 'success', text }
-  // Clock for the faucet cooldown; a coarse tick is enough for a 24-hour cooldown.
-  const [now, setNow] = useState(() => Date.now() / 1000)
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now() / 1000), 30_000)
-    return () => clearInterval(id)
-  }, [])
-
-  async function run(action, successText) {
-    setBusy(true)
-    setMessage(null)
-    try {
-      await action()
-      if (successText) setMessage({ kind: 'success', text: successText })
-    } catch (err) {
-      setMessage({ kind: 'error', text: describeError(err) })
-    } finally {
-      setBusy(false)
-    }
+  const [message, setMessage] = useState('')
+  const faucetLoaded = wallet.balance !== null && wallet.chainTimestamp !== null
+  async function run(action, success) {
+    setBusy(true); setMessage('')
+    try { await action(); setMessage(success || '') } catch (err) { setMessage(describeError(err)) }
+    finally { setBusy(false) }
   }
-
-  let body
-  if (!wallet.hasWallet) {
-    body = (
-      <p className="muted">
-        MetaMask was not detected. Install it from{' '}
-        <a href="https://metamask.io/download/" target="_blank" rel="noreferrer">
-          metamask.io
-        </a>{' '}
-        and reload this page.
-      </p>
-    )
-  } else if (!wallet.configured) {
-    body = (
-      <p className="muted">
-        No JukeCoin address configured. Set <code>VITE_JUKECOIN_ADDRESS</code> in <code>frontend/.env.local</code>.
-      </p>
-    )
-  } else if (!wallet.account) {
-    body = (
-      <button type="button" className="button accent" disabled={wallet.connecting} onClick={() => run(wallet.connect)}>
-        {wallet.connecting ? 'Connecting…' : 'Connect Wallet'}
-      </button>
-    )
-  } else if (!wallet.onCorrectChain) {
-    body = (
-      <>
-        <p className="muted">MetaMask is on a different network.</p>
-        <button type="button" className="button accent" disabled={busy} onClick={() => run(wallet.switchNetwork)}>
-          Switch to {CHAIN_NAME}
-        </button>
-      </>
-    )
-  } else {
-    const coolingDown = wallet.nextClaimAt > now
-    body = (
-      <>
-        <dl className="wallet-stats">
-          <div>
-            <dt>Wallet</dt>
-            <dd title={wallet.account}>{shortAddress(wallet.account)}</dd>
-          </div>
-          <div>
-            <dt>Balance</dt>
-            <dd className="balance" aria-live="polite">
-              {wallet.balance === null ? '—' : `${formatJuke(wallet.balance)} JUKE`}
-            </dd>
-          </div>
-        </dl>
-        <button
-          type="button"
-          className="button accent"
-          disabled={busy || coolingDown}
-          onClick={() => run(wallet.claim, `Claimed ${formatJuke(FAUCET_AMOUNT)} JUKE.`)}
-        >
-          {busy ? 'Claiming…' : 'Claim 1000 JukeCoin'}
-        </button>
-        {coolingDown && (
-          <p className="field-hint">
-            Next claim available {new Date(wallet.nextClaimAt * 1000).toLocaleString()}.
-          </p>
-        )}
-        {wallet.readError && <p className="field-error">{wallet.readError}</p>}
-      </>
-    )
-  }
-
-  return (
-    <section className="wallet-panel" aria-label="Wallet">
-      {body}
-      {message && (
-        <p className={message.kind === 'error' ? 'field-error' : 'field-success'} role="status">
-          {message.text}
-        </p>
-      )}
-    </section>
-  )
+  return <section className="wallet-panel" aria-label="Wallet">
+    {!wallet.hasWallet ? <div className="wallet-required" role="note">
+      <strong>MetaMask is required for paid listening, voting and registration.</strong>
+      <p>This browser has no wallet extension. Open the demo in Chrome or Edge where MetaMask is installed. The chat’s in-app browser cannot use an extension from another browser.</p>
+      <label>Demo address — select and copy<input readOnly aria-label="Demo address" value={window.location.origin} onFocus={event => event.target.select()} /></label>
+      <p>Sign in as <strong>{user.username}</strong>, select that user’s MetaMask account, then choose <strong>Connect wallet</strong>. Free live playback, navigation, favorites and playlists work without a wallet.</p>
+      {CHAIN_ID === 31337 && <p className="muted">Demo network: RPC <code>{CHAIN_RPC_URL}</code> · chain ID {CHAIN_ID}. Your linked wallet: <span className="transaction-hash">{user.wallet_address || 'Not linked yet'}</span></p>}
+    </div> : !wallet.account ?
+      <button className="button accent" disabled={wallet.connecting} onClick={() => run(wallet.connect)}>Connect wallet</button> : !wallet.onCorrectChain ?
+      <button className="button accent" disabled={busy} onClick={() => run(wallet.switchNetwork)}>Switch to {CHAIN_NAME}</button> : <>
+        <dl className="wallet-stats"><div><dt>Connected wallet</dt><dd>{wallet.account.slice(0, 6)}…{wallet.account.slice(-4)}</dd></div>
+          <div><dt>Wallet JUKE</dt><dd className="balance">{wallet.balance === null ? '—' : Number(formatUnits(wallet.balance, 18)).toLocaleString(undefined, { maximumFractionDigits: 3 })}</dd></div></dl>
+        <button className="button" disabled={busy || !wallet.canClaim} onClick={() => run(wallet.claim, 'Claim confirmed. Wallet balance refreshes automatically.')}>{!faucetLoaded ? 'Checking faucet…' : wallet.canClaim ? 'Claim 1000 JUKE' : 'Faucet on cooldown'}</button>
+        {faucetLoaded && !wallet.canClaim && <p className="muted">This wallet has already claimed 1000 JUKE. Next claim: {new Date(wallet.nextClaimAt * 1000).toLocaleString()}. Your current balance is available for listening, voting and uploads.</p>}
+        {!user.wallet_address && <button className="button" disabled={busy} onClick={() => run(() => walletSession(wallet, 'link'), 'Wallet linked.')}>Link wallet to account</button>}
+        {user.wallet_address && wallet.account.toLowerCase() !== user.wallet_address.toLowerCase() &&
+          <p className="field-error">Switch to your linked wallet: {user.wallet_address}</p>}
+      </>}
+    <p className="muted">Payments come directly from your wallet. There is no platform deposit or stored spending balance.</p>
+    {wallet.readError && <p className="field-error">{wallet.readError}</p>}
+    {message && <p role="status">{message}</p>}
+  </section>
 }

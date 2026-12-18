@@ -81,6 +81,19 @@ export function AuthProvider({ children }) {
     }
   }, [token, endSession])
 
+  const walletSession = useCallback(async (wallet, intent = 'login') => {
+    const address = await wallet.connect()
+    const challenge = await apiRequest('/auth/wallet/challenge/', {
+      method: 'POST', token: intent === 'link' ? token : undefined, body: { address, intent },
+    })
+    const signature = await wallet.signMessage(challenge.message, address)
+    const session = await apiRequest('/auth/wallet/verify/', {
+      method: 'POST', token: intent === 'link' ? token : undefined,
+      body: { challenge_id: challenge.challenge_id, signature },
+    })
+    startSession(session)
+  }, [token, startSession])
+
   // For authenticated API calls; an expired or revoked token logs the user out.
   const authedRequest = useCallback(
     async (path, options = {}) => {
@@ -95,8 +108,8 @@ export function AuthProvider({ children }) {
   )
 
   const value = useMemo(
-    () => ({ user, restoring, login, register, logout, authedRequest }),
-    [user, restoring, login, register, logout, authedRequest],
+    () => ({ user, restoring, login, register, logout, authedRequest, walletSession }),
+    [user, restoring, login, register, logout, authedRequest, walletSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
