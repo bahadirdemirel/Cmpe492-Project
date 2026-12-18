@@ -8,12 +8,14 @@ import { WalletPanel } from '../components/WalletPanel.jsx'
 import { RoundHistory } from '../components/RoundHistory.jsx'
 import { VotingDelegation } from '../components/VotingDelegation.jsx'
 import { describeError, useWallet } from '../web3/wallet-context.js'
-import { CHAIN_ID, JUKECOIN_ADDRESS, PLAY_PRICE, VOTE_PRICE, UPLOAD_PRICE } from '../web3/config.js'
+import { CHAIN_ID, JUKECOIN_ADDRESS, PLAY_PRICE, SONGS_PER_ROUND, VOTE_PRICE, VOTING_CUTOFF_SECONDS, UPLOAD_PRICE } from '../web3/config.js'
 import { readSnapshot, transactionReceipt } from '../web3/jukebox.js'
 import { actionEvent, executeAction, parseAction } from '../music/wallet-actions.js'
+import { ago, describeActivity, formatClock, labelProjection, plural, rankCandidates, votingPhase } from '../music/rounds.js'
 
 function storedAction(key) { try { return parseAction(localStorage.getItem(key)) } catch { return null } }
 const short = value => value ? `${value.slice(0, 6)}…${value.slice(-4)}` : 'Not linked'
+const clockTime = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 export default function JukeboxPage({ sharedPlaylist = null }) {
   const { user, logout, authedRequest } = useAuth()
@@ -34,16 +36,18 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const [liveError, setLiveError] = useState('')
   const [message, setMessage] = useState('')
   const [now, setNow] = useState(() => performance.now())
+  const [names, setNames] = useState({})
   const actionLock = useRef(false), liveLock = useRef(false)
   const key = `jukebox.wallet-action.${user.id}.${CHAIN_ID}.${JUKECOIN_ADDRESS.toLowerCase()}`
   const [pending, setPending] = useState(() => storedAction(key))
   const pendingRef = useRef(pending)
   const playlists = profile.playlists
 
+  const refreshNames = useCallback(async () => { setNames(await authedRequest('/auth/wallet/names/')) }, [authedRequest])
   const refreshData = useCallback(async () => {
-    const [library, own] = await Promise.all([authedRequest('/library/'), authedRequest('/profile/')])
+    const [library, own] = await Promise.all([authedRequest('/library/'), authedRequest('/profile/'), refreshNames()])
     setSongs(library); setProfile(own)
-  }, [authedRequest])
+  }, [authedRequest, refreshNames])
   const refreshLive = useCallback(async () => {
     if (liveLock.current) return
     liveLock.current = true
@@ -55,8 +59,10 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
     const start = setTimeout(() => { refreshData().catch(err => setError(err.message)); void refreshLive() }, 0)
     const timer = setInterval(() => { void refreshLive() }, 2500)
     const clock = setInterval(() => setNow(performance.now()), 1000)
-    return () => { clearTimeout(start); clearInterval(timer); clearInterval(clock) }
-  }, [refreshData, refreshLive])
+    // New wallet owners (e.g. a tutor who just linked MetaMask) get a name in the activity feed.
+    const directory = setInterval(() => { refreshNames().catch(() => {}) }, 15000)
+    return () => { clearTimeout(start); clearInterval(timer); clearInterval(clock); clearInterval(directory) }
+  }, [refreshData, refreshLive, refreshNames])
 
   async function run(action) {
     if (actionLock.current) return
@@ -97,12 +103,33 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const payerBalance = representedOwner ? represented?.balance : wallet.balance
   const canVote = canPay && validQuantity && payerBalance !== null && payerBalance !== undefined && payerBalance >= BigInt(validQuantity ? votes : 0) * VOTE_PRICE &&
     (!representedOwner || (represented?.delegate === wallet.account?.toLowerCase() && represented.remaining >= votes))
+  const voting = snapshot?.voting
+  const chainNow = snapshot ? snapshot.serverEpoch + Math.max(0, now - snapshot.receivedAt) : 0
+  const phase = votingPhase(voting, chainNow)
+  const votingOpen = phase.phase === 'open'
+  const blocked = new Set(voting?.blocked || [])
+  const titleOf = id => snapshot?.songs.get(id)?.title || `Song #${id}`
+  const nameOf = address => (address && names[address]) || short(address)
+  function voteBlockReason(song) {
+    if (!activeSong(song)) return 'This track belongs to another deployment. Refresh the library.'
+    if (!voting) return 'Voting opens when the broadcast starts.'
+    if (blocked.has(song.onchain_id)) return `Plays in round #${voting.id - 1}, right before. Vote for it in a later round.`
+    if (!votingOpen) return 'Voting is closed while the next round is fixed. It reopens in a few seconds.'
+    return ''
+  }
   function voteFor(song) {
     if (!validQuantity) throw new Error('Choose between 1 and 1000 votes.')
-    if (!activeSong(song)) throw new Error('This track belongs to another deployment. Refresh the library.')
+    const reason = voteBlockReason(song)
+    if (reason) throw new Error(reason)
     if (!canVote) throw new Error('Check the paying wallet balance and the delegate’s remaining authorization.')
-    if (representedOwner) return start('voteFor', [representedOwner, snapshot.rounds.current.id, song.onchain_id, votes], `${votes} delegated votes for ${song.title}`)
-    return start('vote', [snapshot.rounds.current.id, song.onchain_id, votes], `${votes} votes for ${song.title}`)
+    if (representedOwner) return start('voteFor', [representedOwner, voting.id, song.onchain_id, votes], `${votes} delegated votes for ${song.title}`)
+    return start('vote', [voting.id, song.onchain_id, votes], `${votes} votes for ${song.title}`)
+  }
+  function voteButton(song, label = null) {
+    const reason = voteBlockReason(song)
+    if (voting && blocked.has(song.onchain_id)) return <span className="badge plain" title={reason}>In round #{voting.id - 1} · vote later</span>
+    return <button className="button accent" disabled={busy || !canVote || Boolean(reason)} title={!canPay ? walletProblem : reason || undefined}
+      onClick={() => run(() => voteFor(song))}>{label || `${representedOwner ? 'Delegate vote' : 'Vote'} +${quantity || 1}`}</button>
   }
   function list(items, removeFrom = null) {
     return <ol className="track-list">{items.map(song => <li className="track" key={song.id}>
@@ -121,21 +148,22 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         <button className="button" disabled={busy || !canPay || !activeSong(song) || wallet.balance === null || wallet.balance < PLAY_PRICE}
           title={!canPay ? walletProblem : undefined}
           onClick={() => run(() => start('listen', [song.onchain_id, hexlify(randomBytes(32))], `Listen: ${song.title}`, song))}>Listen · 0.001 JUKE</button>
-        <button className="button accent" disabled={busy || !canVote || !activeSong(song) || !snapshot?.rounds.current || song.duration > snapshot.windowSeconds}
-          title={!canPay ? walletProblem : undefined}
-          onClick={() => run(() => voteFor(song))}>{representedOwner ? 'Delegate vote' : 'Vote'} +{quantity || 1}</button>
+        {voteButton(song)}
       </div></li>)}</ol>
   }
   const filtered = songs.filter(song => `${song.title} ${song.artist}`.toLowerCase().includes(query.toLowerCase()))
   const current = snapshot?.rounds.current, previous = snapshot?.rounds.previous
-  const chainNow = snapshot ? snapshot.serverEpoch + Math.max(0, now - snapshot.receivedAt) : 0
-  const remaining = current ? Math.max(0, Math.ceil((Date.parse(current.ends_at) - chainNow) / 1000)) : 0
+  const ranked = current ? rankCandidates(current.candidates) : []
+  const maxVotes = Math.max(1, ...ranked.map(item => item.votes))
+  const projection = voting ? labelProjection(voting.projected, voting.projectedVoted) : []
+  const votesFor = id => current?.candidates.find(item => item.id === id)?.votes || 0
+  const librarySong = id => songs.find(item => item.onchain_id === id && activeSong(item))
   const done = () => setPersonal(null)
 
   return <div className="dashboard"><header className="topbar"><p className="brand">Jukebox · Community Radio</p>
     <div className="topbar-user"><span>{user.username}</span><button className="button" onClick={logout}>Log out</button></div></header>
     <main className="library jukebox-main"><WalletPanel />
-      <div className="notice">Individual listens pay 0.001 JUKE directly to the uploader. Each paid vote costs 0.001 JUKE from your wallet; you can buy multiple votes. Votes for tracks outside the time budget are refunded on-chain.</div>
+      <div className="notice">Every round plays {SONGS_PER_ROUND} songs. While one round plays, vote for the next: the {SONGS_PER_ROUND} most-voted songs play, the rest are refunded in full, and free places come from the rotation line. A vote costs 0.001 JUKE; a listen pays 0.001 JUKE to the uploader.</div>
       {error && <div className="form-error" role="alert">{error}<button className="button" disabled={busy} onClick={() => run(async () => { await refreshData(); await refreshLive() })}>Refresh data</button></div>}
       {message && <p className="field-success" role="status">{message}</p>}
       {liveError && <p className="field-error" role="alert">Blockchain updates: {liveError}</p>}
@@ -153,7 +181,8 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         <button key={name} className={`button ${tab === name ? 'accent' : ''}`} onClick={() => setTab(name)} aria-current={tab === name ? 'page' : undefined}>{name[0].toUpperCase() + name.slice(1)}</button>)}</nav>
       {['shared', 'library', 'favorites', 'playlists', 'voting', 'profile'].includes(tab) && <div className="toolbar">
         <label>Votes per transaction<input aria-label="Votes per transaction" type="number" min="1" max="1000" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
-        <span className="muted">Total: {validQuantity ? formatUnits(BigInt(votes) * VOTE_PRICE, 18) : '—'} JUKE. Votes support the next {snapshot ? snapshot.windowSeconds / 60 : 10}-minute slot.</span>
+        <span className="muted">Total: {validQuantity ? formatUnits(BigInt(votes) * VOTE_PRICE, 18) : '—'} JUKE. {voting ? votingOpen
+          ? `Votes go to round #${voting.id} · ${formatClock(phase.secondsLeft)} left.` : `Voting for round #${voting.id} is closed; the next round opens in a few seconds.` : 'Voting opens when the broadcast starts.'}</span>
         {representedOwner && <p className="notice">Delegated voting · JUKE charged to {short(representedOwner)}. <button className="button" onClick={() => setRepresentedOwner('')}>Use my wallet</button></p>}
         {!canPay && <span className="field-error">Voting unavailable: {walletProblem}</span>}
         {!canVote && canPay && <span className="field-error">Choose a valid quantity within the wallet balance and any delegated cap.</span>}
@@ -190,25 +219,72 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
           <button className="button" disabled={busy} onClick={() => run(async () => { if (!window.confirm(`Delete playlist “${item.title}”?`)) return; await authedRequest(`/playlists/${item.id}/`, { method: 'DELETE' }); await refreshData() })}>Delete playlist</button>
         </div></div>{item.is_public && <p className="section-help"><a href={`/playlist/${item.share_token}`} target="_blank" rel="noreferrer">{window.location.origin}/playlist/{item.share_token}</a></p>}{list(item.songs, item.id)}</article>)}
       </section>}
-      {tab === 'voting' && <section><h1>Voting for the next broadcast slot</h1>
-        <p className="section-help">Tracks can play in consecutive slots. Each slot has its own paid votes and time budget.</p>
-        {current && <><p className="notice">Round #{current.id} · {remaining}s left · next slot: {snapshot.windowSeconds / 60} minutes. Current music keeps playing.</p>
-          <ol className="track-list">{[...current.candidates].sort((a, b) => b.votes - a.votes).map(candidate => {
-            const song = songs.find(item => item.onchain_id === candidate.id && activeSong(item))
-            return <li className="track" key={candidate.id}><div className="track-info"><strong>{candidate.song.title}</strong><span className="muted">{candidate.votes} votes · yours: {candidate.my_votes} · {candidate.song.duration.toFixed(1)} sec</span></div>
-              <button className="button accent" disabled={busy || !canVote || !song || !remaining} onClick={() => run(() => voteFor(song))}>{representedOwner ? 'Delegate' : 'Buy'} +{quantity || 1} votes</button></li>
-          })}</ol>{!current.candidates.length && <p className="empty">The first paid vote adds a track to this round. Choose a song in Library or Favorites.</p>}</>}
-        {previous && <article className="panel"><h2>Round #{previous.id} results</h2><p>{previous.finalized ? `Selected duration: ${previous.used_seconds}s / ${snapshot.windowSeconds}s` : 'Awaiting an on-chain finalization transaction.'}</p>
-          <p>{previous.payouts_complete ? 'Creator payments and refunds complete.' : 'Creator payments/refunds are pending on-chain processing.'}</p>
-          {previous.candidates.map(item => <p key={item.id}>{item.song.title} · {item.votes} votes · {previous.finalized ? item.selected ? `Selected — creator payment ${previous.payouts_complete ? 'complete' : 'pending'}` : `Not selected — ${item.my_votes} of your votes ${previous.payouts_complete ? 'refunded' : 'awaiting refund'}` : 'Pending selection'}</p>)}</article>}
-        <p className="muted section-help">Selected-track vote funds go to the uploader. Votes on tracks that do not fit are returned in full. The local keeper sends finalization/refund transactions; anybody can also execute them below.</p>
-        {snapshot?.nextFinalize && <button className="button" disabled={busy || !canPay} onClick={() => run(async () => { ensureWallet(); await wallet.send('finalizeRound', [snapshot.nextFinalize]); await refreshLive() })}>Finalize ended round #{snapshot.nextFinalize}</button>}
-        {snapshot?.payoutRound && <button className="button" disabled={busy || !canPay} onClick={() => run(async () => { ensureWallet(); await wallet.send('processPayouts', [snapshot.payoutRound, 32]); await refreshLive() })}>Process payments/refunds #{snapshot.payoutRound}</button>}
+      {tab === 'voting' && <section><h1>{voting ? `Vote for round #${voting.id}` : 'Voting'}</h1>
+        {!snapshot ? <p role="status">Reading the jukebox…</p> : !voting ? <p className="empty">The broadcast has not started yet. It starts once the library has at least {2 * SONGS_PER_ROUND} songs.</p> : <>
+          <div className={`round-banner ${phase.phase}`} role="status">
+            <span className="countdown">{formatClock(phase.secondsLeft)}</span>
+            {votingOpen
+              ? <span>left to vote for <strong>round #{voting.id}</strong>. The top {SONGS_PER_ROUND} songs play next; every other vote is refunded.</span>
+              : <span><strong>Voting closed.</strong> Round #{voting.id} starts in a moment: {voting.projected.map(titleOf).join(', ')}.</span>}
+          </div>
+          <div className="voting-grid">
+            <article className="panel"><h2>Round #{voting.id} right now</h2>
+              <ol className="next-round">{projection.map((item, index) => <li key={item.id} className={item.source}>
+                <span className="track-number">{index + 1}</span><strong>{titleOf(item.id)}</strong>
+                <span className="badge">{item.source === 'voted' ? plural(votesFor(item.id), 'vote') : 'default'}</span></li>)}</ol>
+              <p className="muted section-help">Up next if nobody votes: {voting.upNext.map(titleOf).join(', ')}. Each voted song replaces one of these.</p>
+            </article>
+            <article className="panel"><h2>Live activity</h2>
+              <ol className="activity-feed">{snapshot.activity.map(item => <li key={item.key} className={item.kind}>
+                <span>{describeActivity(item, nameOf, titleOf)}</span><span className="muted">{ago(item.at, chainNow)}</span></li>)}</ol>
+              {!snapshot.activity.length && <p className="muted">Votes, listens and round results appear here live.</p>}
+            </article>
+          </div>
+          <h2>Votes for round #{voting.id}</h2>
+          {ranked.length ? <ol className="track-list ranking">{ranked.flatMap((candidate, index) => {
+            const song = librarySong(candidate.id)
+            const row = <li className={`track ${index < SONGS_PER_ROUND ? 'winning' : 'losing'}`} key={candidate.id}>
+              <span className="track-number">{index + 1}</span>
+              <div className="track-info"><strong>{candidate.song.title}</strong>
+                <span className="muted">{candidate.song.artist} · {plural(candidate.votes, 'vote')}{candidate.my_votes ? ` · yours: ${candidate.my_votes}` : ''}</span>
+                <span className="vote-bar" aria-hidden="true"><span style={{ width: `${(candidate.votes / maxVotes) * 100}%` }} /></span></div>
+              {song && voteButton(song)}</li>
+            return index === SONGS_PER_ROUND - 1 && ranked.length > SONGS_PER_ROUND
+              ? [row, <li className="top-line" key="top-line">Top {SONGS_PER_ROUND} play · votes below this line are refunded</li>] : [row]
+          })}</ol> : <p className="empty">No votes for round #{voting.id} yet. Vote for any song below, or the defaults play.</p>}
+          <h2>Vote for a song</h2>
+          <ol className="track-list compact">{songs.filter(activeSong).map(song => <li className="track" key={song.id}>
+            <div className="track-info"><strong>{song.title}</strong><span className="muted">{song.artist || 'Unknown artist'} · {Math.round(song.duration)} s</span></div>
+            {voteButton(song)}</li>)}</ol>
+          {previous && previous.id > 1 && <article className="panel"><h2>Round #{previous.id} results</h2>
+            <p>{previous.selected.map(titleOf).join(', ')} · {previous.voted_count} voted, {SONGS_PER_ROUND - previous.voted_count} from the line · {previous.seconds} s</p>
+            <p>{previous.payouts_complete ? 'Creator payments and refunds complete.' : 'Creator payments and refunds are being processed on-chain.'}</p>
+            {previous.candidates.map(item => <p key={item.id}>{item.song.title} · {plural(item.votes, 'vote')} · {item.selected
+              ? `Plays — uploader payment ${previous.payouts_complete ? 'complete' : 'pending'}`
+              : `Not in the top ${SONGS_PER_ROUND}${item.my_votes ? ` — your ${item.my_votes} votes ${previous.payouts_complete ? 'refunded' : 'awaiting refund'}` : ' — votes refunded'}`}</p>)}</article>}
+          <p className="muted section-help">The local keeper fixes each round in the {VOTING_CUTOFF_SECONDS}-second break and sends payments and refunds. Anybody can also run these steps:</p>
+          {snapshot.nextFinalize && <button className="button" disabled={busy || !canPay} onClick={() => run(async () => { ensureWallet(); await wallet.send('finalizeRound', [snapshot.nextFinalize]); await refreshLive() })}>Fix round #{snapshot.nextFinalize}</button>}
+          {snapshot.payoutRound && <button className="button" disabled={busy || !canPay} onClick={() => run(async () => { ensureWallet(); await wallet.send('processPayouts', [snapshot.payoutRound, 32]); await refreshLive() })}>Process payments/refunds #{snapshot.payoutRound}</button>}
+        </>}
       </section>}
       {tab === 'history' && <RoundHistory snapshot={snapshot} account={user.wallet_address} />}
-      {tab === 'queue' && <section><h1>Global broadcast</h1><p className="notice">Fixed {snapshot ? snapshot.windowSeconds / 60 : 10}-minute slots. Only voted tracks that fit are selected; unused time has library filler.</p>
-        {snapshot?.current && <p className="section-help">Now: {snapshot.current.song.title}</p>}
-        <ol className="track-list">{snapshot?.upcoming.map(item => <li className="track" key={item.id}><div className="track-info"><strong>{item.song.title}</strong><span className="muted">{new Date(item.starts_at).toLocaleTimeString()}</span></div></li>)}</ol>
+      {tab === 'queue' && <section><h1>Global broadcast</h1>
+        <p className="notice">Each round plays {SONGS_PER_ROUND} songs back to back, so its length is the length of its songs. Voted songs play first; free places come from the front of the rotation line.</p>
+        <h2>Now and next</h2>
+        {snapshot?.schedule.length ? <ol className="track-list">{snapshot.schedule.map(item => {
+          const playing = snapshot.current?.round === item.round && snapshot.current?.song.id === item.song.id
+          return <li className={`track ${playing ? 'playing' : ''}`} key={item.key}><span className="track-number">#{item.round}</span>
+            <div className="track-info"><strong>{item.song.title}{playing ? ' · now playing' : ''}</strong>
+              <span className="muted">{item.song.artist} · {clockTime(item.starts_at)}–{clockTime(item.ends_at)} · {item.source === 'voted' ? 'community vote' : 'rotation'}</span></div></li>
+        })}</ol> : <p className="empty">Nothing scheduled yet.</p>}
+        {voting && <><h2>Round #{voting.id} so far</h2>
+          <p className="muted section-help">{votingOpen ? `Voting is open for ${formatClock(phase.secondsLeft)}. If it ended now, round #${voting.id} would play:` : `Voting closed. Round #${voting.id} plays:`}</p>
+          <ol className="track-list compact">{projection.map((item, index) => <li className="track" key={item.id}><span className="track-number">{index + 1}</span>
+            <div className="track-info"><strong>{titleOf(item.id)}</strong><span className="muted">{item.source === 'voted' ? `community vote · ${plural(votesFor(item.id), 'vote')}` : 'rotation line'}</span></div></li>)}</ol></>}
+        <h2>Rotation line</h2>
+        <p className="muted section-help">Played songs move to the end and new uploads join the end. Songs voted out of a round keep their place.</p>
+        <ol className="track-list compact">{snapshot?.line.map((id, index) => <li className="track" key={id}><span className="track-number">{index + 1}</span>
+          <div className="track-info"><strong>{titleOf(id)}</strong><span className="muted">{snapshot.songs.get(id)?.artist}</span></div></li>)}</ol>
       </section>}
     </main>{personal ? <PaidPlayer key={personal.src} track={personal.track} src={personal.src} onDone={done} /> : <GlobalPlayer broadcast={snapshot} refresh={refreshLive} />}
   </div>

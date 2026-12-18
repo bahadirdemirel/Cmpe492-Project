@@ -5,8 +5,12 @@ export default defineConfig({
   plugins: [hardhatToolboxMochaEthersPlugin],
   solidity: {
     profiles: {
+      // The optimizer keeps CommunityJukebox under the 24 KB contract size limit.
       default: {
         version: "0.8.28",
+        settings: {
+          optimizer: { enabled: true, runs: 200 },
+        },
       },
       production: {
         version: "0.8.28",
@@ -17,6 +21,14 @@ export default defineConfig({
     },
   },
   networks: {
+    // `hardhat node`: every transaction mines its own block. Without this, blocks sent in the same
+    // second each take a later timestamp and the chain clock runs ahead of real time, which would
+    // shift round starts and the voting cutoff away from what listeners hear.
+    node: {
+      type: "edr-simulated",
+      chainType: "l1",
+      allowBlocksWithSameTimestamp: true,
+    },
     hardhatMainnet: {
       type: "edr-simulated",
       chainType: "l1",

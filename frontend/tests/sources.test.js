@@ -1,8 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isDriveAudioUrl, parseAudioUrl, parseSunoUrl, songSource } from '../src/music/sources.js'
+import { isDriveAudioUrl, parseAudioUrl, parseSunoUrl, songLengthProblem, songSource } from '../src/music/sources.js'
 
 const id = '8ef28503-54d3-4d9d-bced-e3c4c3234017'
+test('songs must be 15 seconds to 5 minutes, checked before paying', () => {
+  assert.equal(songLengthProblem(15), '')
+  assert.equal(songLengthProblem(300), '')
+  assert.match(songLengthProblem(14.9), /at least 15 seconds/)
+  assert.match(songLengthProblem(300.0004), /at most 5 minutes/)
+  assert.match(songLengthProblem(Infinity), /no readable length/)
+  assert.match(songLengthProblem(NaN), /no readable length/)
+})
+
 test('Suno song/embed URLs normalize to one canonical registration and trusted iframe origin', () => {
   const source = parseSunoUrl(`https://www.suno.com/embed/${id.toUpperCase()}/?sh=anything#player`)
   assert.equal(source.url, `https://suno.com/song/${id}`)

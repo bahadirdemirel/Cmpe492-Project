@@ -1,9 +1,10 @@
 from django.urls import path
 
 from . import views
-from .wallet import WalletChallengeView, WalletVerifyView
+from .wallet import WalletChallengeView, WalletNamesView, WalletVerifyView
 
 urlpatterns = [
+    path('wallet/names/', WalletNamesView.as_view(), name='wallet-names'),
     path('wallet/challenge/', WalletChallengeView.as_view(), name='wallet-challenge'),
     path('wallet/verify/', WalletVerifyView.as_view(), name='wallet-verify'),
     path('register/', views.RegisterView.as_view(), name='auth-register'),

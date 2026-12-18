@@ -1,0 +1,11 @@
+{
+  "name": "cmpe492-jukebox",
+  "private": true,
+  "description": "Repository-level commands. Each part (backend, contracts, frontend) keeps its own dependencies.",
+  "scripts": {
+    "demo": "node demo/start.mjs",
+    "demo:bots:pause": "node demo/control.mjs bots pause",
+    "demo:bots:resume": "node demo/control.mjs bots resume",
+    "demo:bots:status": "node demo/control.mjs bots status"
+  }
+}

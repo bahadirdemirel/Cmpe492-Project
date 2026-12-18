@@ -11,7 +11,7 @@ const abi = JSON.parse(await readFile(new URL('../artifacts/contracts/CommunityJ
 let stopped = false
 process.on('SIGINT', () => { stopped = true })
 process.on('SIGTERM', () => { stopped = true })
-console.log('Local keeper: finalization, creator payouts and refunds; gas paid by unlocked Hardhat account 19.')
+console.log('Local keeper: starts the broadcast, fixes each round in its 15 s break, pays creators and refunds voters; gas paid by unlocked Hardhat account 19.')
 try {
   while (!stopped) {
     try {
@@ -21,12 +21,14 @@ try {
         await provider.send('evm_mine', [])
         const signer = await provider.getSigner(19)
         const box = new Contract(address, abi, signer)
-        const active = await box.currentVotingRound()
-        for (let i = 0; i < 8; i++) {
-          const next = await box.lastFinalizedRound() + 1n
-          if (next >= active) break
-          await (await box.finalizeRound(next)).wait()
-          console.log(`Finalized round ${next}`)
+        if (await box.lastFinalizedRound() === 0n) {
+          if (await box.songCount() >= await box.MIN_LIBRARY()) {
+            await (await box.startBroadcast()).wait()
+            console.log('Broadcast started with round 1')
+          }
+        } else if (await box.canFinalize()) {
+          await (await box.advance()).wait()
+          console.log(`Fixed round ${await box.lastFinalizedRound()}`)
         }
         for (let i = 0; i < 8; i++) {
           const next = await box.nextPayoutRound()
@@ -35,7 +37,7 @@ try {
           console.log(`Processed payouts/refunds for round ${next}`)
         }
       }
-    } catch (err) { console.error(err.shortMessage || err.message) }
-    await delay(1500)
+    } catch (err) { console.error(err.revert?.name || err.shortMessage || err.message) }
+    await delay(1000)
   }
 } finally { provider.destroy() }

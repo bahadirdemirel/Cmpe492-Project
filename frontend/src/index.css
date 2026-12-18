@@ -441,6 +441,52 @@ input:focus-visible {
   white-space: nowrap;
 }
 
+/* Three-song rounds: countdown, projected round, live activity and the vote ranking */
+.round-banner {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  margin: 1rem 0;
+}
+.round-banner.closed { background: var(--danger-soft); }
+.round-banner .countdown {
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  min-width: 5rem;
+}
+.round-banner.closed .countdown { color: var(--danger); }
+.voting-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1rem; }
+.next-round { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.next-round li { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--border); }
+.next-round li.voted { border-color: var(--accent); }
+.next-round strong { flex: 1; }
+.badge { font-size: .75rem; padding: .15rem .5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.next-round li.default .badge, .badge.plain { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+.activity-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; max-height: 16rem; overflow-y: auto; font-size: .9rem; }
+.activity-feed li { display: flex; justify-content: space-between; gap: .75rem; padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+.activity-feed li .muted { white-space: nowrap; font-size: .8rem; }
+.activity-feed li.round { font-weight: 600; color: var(--accent); }
+.activity-feed li.refund { color: var(--success); }
+.vote-bar { display: block; height: .4rem; margin-top: .35rem; border-radius: 999px; background: var(--border); overflow: hidden; }
+.vote-bar > span { display: block; height: 100%; background: var(--accent); transition: width .6s ease; }
+.ranking .track.losing { opacity: .65; }
+.ranking .track.losing .vote-bar > span { background: var(--muted); }
+.ranking .top-line {
+  padding: .35rem 1rem;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--accent);
+  border-top: 2px dashed var(--accent);
+  border-bottom: 2px dashed var(--accent);
+  background: var(--accent-soft);
+}
+.track-list.compact .track { padding: .5rem 1rem; }
+
 /* On phones the price button takes the room, so let titles wrap instead of truncating */
 @media (max-width: 30rem) {
   .track-list .track-title {

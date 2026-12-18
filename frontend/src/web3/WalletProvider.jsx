@@ -12,6 +12,7 @@ export function WalletProvider({ children }) {
   const [account, setAccount] = useState(null)
   const [chainId, setChainId] = useState(null)
   const [balance, setBalance] = useState(null)
+  const [ethBalance, setEthBalance] = useState(null)
   const [nextClaimAt, setNextClaimAt] = useState(0)
   const [chainTimestamp, setChainTimestamp] = useState(null)
   const [connecting, setConnecting] = useState(false)
@@ -39,15 +40,16 @@ export function WalletProvider({ children }) {
       const contract = await assertWalletDeployment(provider, referenceProvider, deployment)
       const block = await provider.getBlock('latest')
       const options = { blockTag: block.number }
-      const [value, next] = await Promise.all([contract.balanceOf(account, options), contract.nextClaimAt(account, options)])
-      return { balance: value, next: Number(next), chainTimestamp: block.timestamp }
+      const [value, next, eth] = await Promise.all([contract.balanceOf(account, options), contract.nextClaimAt(account, options),
+        provider.getBalance(account, block.number)])
+      return { balance: value, next: Number(next), eth, chainTimestamp: block.timestamp }
     } catch (err) { throw new Error(err.shortMessage || err.message || 'Cannot read JUKE balance. Check the deployment.') }
   }, [account, connected])
   useEffect(() => {
     if (!connected) return
     let active = true
     const update = () => refresh().then(value => {
-      if (active && value) { setBalance(value.balance); setNextClaimAt(value.next); setChainTimestamp(value.chainTimestamp); setReadError('') }
+      if (active && value) { setBalance(value.balance); setEthBalance(value.eth); setNextClaimAt(value.next); setChainTimestamp(value.chainTimestamp); setReadError('') }
     }).catch(err => { if (active) { setBalance(null); setReadError(err.message) } })
     void update()
     const timer = setInterval(update, 5000)
@@ -107,8 +109,8 @@ export function WalletProvider({ children }) {
     return send('claimTokens')
   }, [refresh, send])
   const value = useMemo(() => ({ hasWallet: Boolean(ethereum), configured: Boolean(JUKECOIN_ADDRESS),
-    account, onCorrectChain, ready, balance, nextClaimAt, chainTimestamp, canClaim, connecting, readError, connect, signMessage,
+    account, onCorrectChain, ready, balance, ethBalance, nextClaimAt, chainTimestamp, canClaim, connecting, readError, connect, signMessage,
     switchNetwork, claim, send, refresh }),
-  [account, onCorrectChain, ready, balance, nextClaimAt, chainTimestamp, canClaim, connecting, readError, connect, signMessage, switchNetwork, claim, send, refresh])
+  [account, onCorrectChain, ready, balance, ethBalance, nextClaimAt, chainTimestamp, canClaim, connecting, readError, connect, signMessage, switchNetwork, claim, send, refresh])
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>
 }

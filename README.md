@@ -11,14 +11,15 @@ Boğaziçi University Computer Engineering graduation project: a community Web3 
 - Public Google Drive audio links are supported through a bounded, stateless streaming relay, including seeking for global playback.
 - Upload from Suno: resolve a song/share link, preview it, and register its source together with a playable audio URL for synchronized global playback.
 - Personal favorites, shareable playlists and a Profile tab for your uploads and playlists.
-- Buy any number of votes at 0.001 JUKE each. While one slot plays, the next slot is voted on.
-- Fixed 10-minute slots by default. Descending vote order, whole tracks only, total duration within the slot.
-- Votes for selected tracks pay their uploaders. Votes for excluded tracks return in full to the voters' wallets.
+- Buy any number of votes at 0.001 JUKE each. While one round plays, the next round is voted on.
+- Every round plays exactly 3 songs, so its length is the sum of their lengths. Voting closes 15 s before the playing round ends.
+- The 3 most-voted songs play (ties: the song voted first wins); free places come from the rotation line. See [Rounds](#rounds).
+- Votes for selected songs pay their uploaders. Votes for songs ranked 4th or lower return in full to the voters' wallets.
 - Permissionless on-chain finalization and bounded refund batches. A local development keeper automates them.
 - Revocable voting delegation with an owner-defined per-round spending cap and an expiry; refunds go to the paying owner.
-- Songs can receive direct and delegated votes and play in consecutive broadcast slots.
+- Live voting view: countdown, the projected next round, vote bars with the top-3 line, and an activity feed.
 - Historical round results plus song/uploader charts using votes, paid-listen engagement and registration recency.
-- Shared playlist visitors can sign in and listen or buy votes for the global next slot.
+- Shared playlist visitors can sign in and listen or buy votes for the next round.
 
 Registration currently costs 0.01 JUKE, burned directly from the registering wallet.
 Global listening is free. Public URLs can also be accessed outside this application;
@@ -35,12 +36,60 @@ Suno registration. Previous deployments retain direct-audio registration.
 
 **Google Drive audio setup and checks:** [docs/DRIVE-AUDIO.md](docs/DRIVE-AUDIO.md).
 
-**Five-user demo with prepared accounts, wallets, URL songs, playlists and a live
-balance board:** [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md).
-From the repository root, run `./qa/demo/start-demo.ps1 -KeepAlive` in PowerShell.
-Accounts and test keys are generated under ignored `qa/web/runtime/`; they are
-not committed or served by the balance board. The demo uses separate local ports
-and a separate database, leaving normal development services untouched.
+## Demo: one command, fresh start
+
+After the first-time [setup](#setup), run from the repository root:
+
+```powershell
+npm.cmd run demo
+```
+
+This starts a new local chain, deploys the contract, resets the demo database
+(`backend/demo.sqlite3`; your normal `db.sqlite3` is not touched), registers 10
+offline demo songs and starts the API, keeper and web app. Open
+http://localhost:5173 and log in as `demo1` … `demo5`, password `demo.user!1`.
+
+| Song | Length | Uploader and artist |
+| --- | --- | --- |
+| JukeBoxDemo1, 6 | 40 s, 25 s | demo1 |
+| JukeBoxDemo2, 7 | 45 s, 55 s | demo2 |
+| JukeBoxDemo3, 8 | 35 s, 20 s | demo3 |
+| JukeBoxDemo4, 9 | 30 s, 60 s | demo4 |
+| JukeBoxDemo5, 10 | 50 s, 40 s | demo5 |
+
+What you see:
+
+- **Round 1** plays JukeBoxDemo1, 2 and 3 (120 s).
+- **Round 2 votes arrive live, about every 20 s:** demo1 → Demo7, demo3 → Demo9,
+  demo5 → Demo7, demo2 → Demo8, demo4 → Demo10. Round 2 is Demo7, Demo9, Demo8.
+  Demo10 ranks 4th, so demo4 gets the vote back.
+- **From round 3 on,** demo1–demo5 act as bots. They vote at random moments in
+  each voting window (sometimes skipping), have favourite songs, and sometimes
+  listen. Pause or resume them from a second terminal:
+  `npm.cmd run demo:bots:pause`, `npm.cmd run demo:bots:resume`,
+  `npm.cmd run demo:bots:status`.
+
+The demo songs are WAV files in `backend/demo_songs/`, served by the local API,
+so the demo works offline. Your own uploads still use public https links.
+
+**MetaMask:** add the network "Hardhat Local" (RPC `http://127.0.0.1:8545`,
+chain ID 31337). Each start is a new chain, so after a restart use MetaMask →
+Settings → Advanced → **Clear activity tab data**. Otherwise MetaMask keeps old
+transaction counts and payments fail. On the local chain the wallet panel's
+**Get test ETH** button tops up gas money, and claiming JUKE does it too when
+the wallet is low.
+
+Logs are in `demo/.runtime/`. Stop everything with Ctrl+C.
+
+> **Local only.** The demo users are unlocked Hardhat accounts whose keys are
+> public. The demo scripts, the test-ETH endpoint and the local `http://` song
+> links refuse to run anywhere but a loopback RPC on chain 31337. Never send real
+> funds to these addresses, and never use them on a public network. No private
+> keys are stored in this repository.
+
+The older five-user demo ([docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md),
+`qa/demo/`, `qa/web/`) was written for the previous fixed-length time slots
+(`windowSeconds`). It has not been updated to the 3-song rounds yet.
 
 ## Architecture
 
@@ -49,7 +98,8 @@ and a separate database, leaving normal development services untouched.
 | `contracts/` | `CommunityJukebox` extends the faucet ERC20 token; owns the URL registry, payments, voting, selection, payouts and refunds |
 | `frontend/` | React/Vite, MetaMask, direct contract calls, individual/global players, profile and playlist UI |
 | `backend/` | Django authentication, favorites/playlists, read-only on-chain song index; no new web payment ledger |
-| `qa/web/` | Isolated API/chain/keeper/web setup and real-chain smoke test |
+| `demo/` | `npm run demo`: one-command local demo, scripted round 2, bots and their pause switch |
+| `qa/web/` | Isolated API/chain/keeper/web setup and real-chain smoke test (previous slot model) |
 | `mobile/` | Previous individual-play prototype; current web changes have not been ported |
 
 The backend song table is an index keyed by chain ID, contract address, deployment
@@ -111,19 +161,32 @@ Deployment to a public network requires an appropriately funded keeper or anothe
 participant to call `finalizeRound`/`processPayouts`; contracts do not execute
 themselves just because a deadline passes.
 
-## Interval configuration
+## Rounds
 
-`JukeCoinModule` takes the `windowSeconds` deployment parameter, default 600.
-Use 3600 for one-hour slots. This is immutable per deployment. See the manual
-guide for the parameter file and deployment command.
+- **3 songs per round.** A round is as long as its three songs together. Songs
+  must be 15 s to 5 min long. The contract enforces this, and the upload form
+  checks it before you pay.
+- **Start.** Once 6 songs are registered, `startBroadcast` (anyone, once; the
+  local keeper does it) makes round 1 from the front of the rotation line.
+- **Voting.** While round N plays, everyone votes for round N+1. Voting closes
+  15 s before round N ends.
+- **Selection.** The 3 most-voted songs win (ties: the song voted first wins).
+  If fewer than 3 songs got votes, the free places are filled from the front of
+  the rotation line. These are shown in the app as "up next if nobody votes".
+  Voted songs play first, then the rotation songs.
+- **No back-to-back repeats.** Songs of the round right before cannot be voted
+  for or chosen.
+- **Rotation line.** It starts in registration order. Every song that plays,
+  voted or not, moves to the end, and new uploads join the end. Songs that were
+  up next but were voted out keep their place.
+- **Money.** Votes for the 3 selected songs pay their uploaders. Votes for songs
+  ranked 4th or lower are refunded in full.
+- **No button needed to keep music going.** After the cutoff the contract
+  already knows the next round, and the player reads it from there.
+  `advance`/`finalizeRound` only record the result and unlock payouts and
+  refunds. Anyone can call them; the local keeper does it every second.
 
-Songs remain eligible in every voting round, including the round immediately
-after they are selected. Each round has independent votes and payments. A song
-can play in consecutive slots if it wins votes and fits each slot's time budget.
-Unused broadcast time rotates through the entire library.
-
-**The updated contract requires a new deployment.** The constructor now takes
-only `windowSeconds`; the Ignition module defaults to 600 seconds.
+**This contract requires a new deployment.** The constructor takes no arguments.
 Update API/web/keeper addresses together. Old token balances, registrations,
 delegations and round history remain on the old contract; they are not migrated.
 
@@ -158,7 +221,7 @@ node qa/web/smoke.mjs
 ```
 
 The isolated test uses ports 18000/18545/15173 and separate DB/log paths under
-ignored `qa/web/runtime/`. It deploys a 30-second demo interval and reads public
+ignored `qa/web/runtime/`. *Not yet updated for 3-song rounds.* It deploys a 30-second demo interval and reads public
 Samplelib WAV recordings in the test client to obtain actual durations; the API
 does not download their audio. See [the validation report](qa/web/TEST-REPORT.md).
 

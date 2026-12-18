@@ -8,7 +8,7 @@ export function VotingDelegation({ snapshot, account, canPay, busy, run, start, 
   const [periods, setPeriods] = useState('1')
   const [ownerInput, setOwnerInput] = useState('')
   const mandate = snapshot?.delegation, represented = snapshot?.represented
-  const currentRound = snapshot?.rounds.current.id
+  const currentRound = snapshot?.voting?.id
   const active = mandate && mandate.delegate !== ZeroAddress && mandate.expires >= currentRound
   return <section className="panel"><h2>Voting delegation</h2>
     <p>Authorize one trusted wallet to choose paid votes from your wallet. Set a cap per round and an expiry (1–144 rounds). The delegate pays gas. You can still vote yourself; your direct votes are separate from this cap.</p>

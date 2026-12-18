@@ -4,18 +4,63 @@ import { CHAIN_ID, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS } from './confi
 const provider = new JsonRpcProvider(CHAIN_RPC_URL, undefined, { cacheTimeout: -1 })
 let cacheEpoch = null
 const songs = new Map()
+const blockTimes = new Map()
 let clock = null
+// The local keeper mines about one block per second, so this covers several minutes of activity.
+const ACTIVITY_BLOCKS = 600
+const ACTIVITY_LIMIT = 30
 
 async function readRound(contract, id, account, options) {
-  if (!id) return null
+  if (!id || id < 1) return null
   const data = await contract.getRound(id, options)
   const candidates = await Promise.all(data[0].map(async (songId, index) => ({
     id: Number(songId), song: songs.get(Number(songId)), votes: Number(data[1][index]),
     my_votes: account ? Number(await contract.voteQuantity(id, songId, account, options)) : 0,
     selected: data[2].some(value => value === songId),
   })))
+  const startsAt = Number(data[5]), endsAt = Number(data[6])
   return { id, candidates, selected: data[2].map(Number), finalized: data[3], payouts_complete: data[4],
-    ends_at: new Date(Number(data[5]) * 1000).toISOString(), used_seconds: Number(data[6]) / 1000 }
+    starts_at: startsAt, ends_at: endsAt, voted_count: Number(data[7]), seconds: (endsAt - startsAt) / 1000 }
+}
+
+/** Tracks of a fixed round with their start and end times. */
+function scheduleOf(round) {
+  if (!round?.finalized) return []
+  let cursor = round.starts_at
+  return round.selected.map((id, index) => {
+    const song = songs.get(id), entry = { key: `${round.id}:${index}`, round: round.id, song,
+      starts_at: cursor, ends_at: cursor + song.duration * 1000, source: index < round.voted_count ? 'voted' : 'default' }
+    cursor = entry.ends_at
+    return entry
+  })
+}
+
+async function readActivity(contract, blockNumber) {
+  const logs = await provider.getLogs({ address: JUKECOIN_ADDRESS, fromBlock: Math.max(0, blockNumber - ACTIVITY_BLOCKS), toBlock: blockNumber })
+  const delegatedTx = new Set(), events = []
+  // parseLog returns null for events outside the ABI (e.g. ERC-20 Transfer); skip those.
+  const parsed = logs.map(log => { try { return { log, event: contract.interface.parseLog(log) } } catch { return null } })
+    .filter(item => item?.event)
+  for (const { log, event } of parsed) if (event.name === 'DelegatedVotesPurchased') delegatedTx.add(log.transactionHash)
+  for (const { log, event } of parsed) {
+    const a = event.args, base = { key: `${log.transactionHash}:${log.index}`, block: log.blockNumber }
+    switch (event.name) {
+      case 'VotesPurchased':
+        if (!delegatedTx.has(log.transactionHash)) events.push({ ...base, kind: 'vote', actor: a.voter, songId: Number(a.songId), roundId: Number(a.roundId), quantity: Number(a.quantity) })
+        break
+      case 'DelegatedVotesPurchased': events.push({ ...base, kind: 'delegated', actor: a.voter, delegate: a.delegate, songId: Number(a.songId), roundId: Number(a.roundId), quantity: Number(a.quantity) }); break
+      case 'ListenPaid': events.push({ ...base, kind: 'listen', actor: a.listener, songId: Number(a.songId) }); break
+      case 'SongRegistered': events.push({ ...base, kind: 'upload', actor: a.uploader, songId: Number(a.songId) }); break
+      // Round 1 is fixed by startBroadcast itself, so it reads as the start of the broadcast.
+      case 'RoundFinalized': events.push({ ...base, kind: a.roundId === 1n ? 'start' : 'round', roundId: Number(a.roundId), selected: a.selected.map(Number) }); break
+      case 'VoteRefunded': events.push({ ...base, kind: 'refund', actor: a.voter, songId: Number(a.songId), roundId: Number(a.roundId) }); break
+      case 'CreatorPaid': events.push({ ...base, kind: 'paid', actor: a.uploader, songId: Number(a.songId), roundId: Number(a.roundId) }); break
+    }
+  }
+  const recent = events.slice(-ACTIVITY_LIMIT).reverse()
+  await Promise.all([...new Set(recent.map(item => item.block))].filter(block => !blockTimes.has(block))
+    .map(async block => blockTimes.set(block, (await provider.getBlock(block)).timestamp * 1000)))
+  return recent.map(item => ({ ...item, actor: item.actor?.toLowerCase(), delegate: item.delegate?.toLowerCase(), at: blockTimes.get(item.block) }))
 }
 
 async function readStats(contract, roundId, options) {
@@ -44,16 +89,14 @@ export async function readSnapshot(account, representedOwner) {
   if (network.chainId !== BigInt(CHAIN_ID)) throw new Error('The RPC is connected to another network.')
   const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
   const options = { blockTag: block.number }
-  const [epochValue, windowValue, count, roundValue, broadcast, finalizedValue, payoutValue] = await Promise.all([
-    contract.epoch(options), contract.windowSeconds(options), contract.songCount(options),
-    contract.currentVotingRound(options), contract.getBroadcast(options),
-    contract.lastFinalizedRound(options), contract.nextPayoutRound(options),
+  const [epochValue, count, broadcast, finalizedValue, payoutValue, status, line, finalizable] = await Promise.all([
+    contract.epoch(options), contract.songCount(options), contract.getBroadcast(options),
+    contract.lastFinalizedRound(options), contract.nextPayoutRound(options), contract.getVotingStatus(options),
+    contract.getLine(100, options), contract.canFinalize(options),
   ])
-  const epoch = Number(epochValue), windowSeconds = Number(windowValue), roundId = Number(roundValue)
-  // Older deployments can keep using direct audio until they are redeployed.
-  let supportsSunoImport = false
-  try { supportsSunoImport = await contract.supportsSunoImport(options) } catch { /* Legacy CommunityJukebox. */ }
-  if (cacheEpoch !== epoch) { songs.clear(); clock = null; cacheEpoch = epoch }
+  const epoch = Number(epochValue), lastFinalized = Number(finalizedValue), votingId = Number(status.roundId)
+  const supportsSunoImport = await contract.supportsSunoImport(options)
+  if (cacheEpoch !== epoch) { songs.clear(); blockTimes.clear(); clock = null; cacheEpoch = epoch }
   if (!clock || block.number !== clock.block) clock = { block: block.number, epoch: block.timestamp * 1000, at: performance.now() }
   const serverEpoch = clock.epoch + (performance.now() - clock.at)
   const missing = []
@@ -61,44 +104,42 @@ export async function readSnapshot(account, representedOwner) {
   await Promise.all(missing.map(async id => {
     const song = await contract.getSong(id, options)
     songs.set(id, { id, onchain_id: id, title: song.title, artist: song.artist,
-      remote_url: song.url, source_url: supportsSunoImport ? await contract.sunoSource(id, options) : '',
+      remote_url: song.url, source_url: await contract.sunoSource(id, options),
       duration: Number(song.durationMs) / 1000, uploader_address: song.uploader.toLowerCase() })
   }))
-  const [current, previous, stats, delegation, represented] = await Promise.all([
-    readRound(contract, roundId, account, options), readRound(contract, roundId - 1, account, options),
-    readStats(contract, roundId, options), readDelegation(contract, account, roundId, options),
-    readDelegation(contract, representedOwner, roundId, options),
+  const statsRound = votingId || 1
+  const [current, previous, earlier, stats, delegation, represented, activity] = await Promise.all([
+    readRound(contract, votingId, account, options), readRound(contract, lastFinalized, account, options),
+    readRound(contract, lastFinalized - 1, account, options), readStats(contract, statsRound, options),
+    readDelegation(contract, account, statsRound, options), readDelegation(contract, representedOwner, statsRound, options),
+    readActivity(contract, block.number),
   ])
-  const [songId, start, end, slotId, voted] = broadcast
+  const [songId, start, end, playingRound, voted] = broadcast
   const entry = songId === 0n ? null : {
-    id: `${epoch}:${slotId}:${songId}:${start}`, song: songs.get(Number(songId)),
+    id: `${epoch}:${playingRound}:${songId}:${start}`, song: songs.get(Number(songId)), round: Number(playingRound),
     starts_at: new Date(Number(start)).toISOString(), ends_at: new Date(Number(end)).toISOString(),
-    stream_url: songs.get(Number(songId)).remote_url, source: voted ? 'voted' : 'fallback',
+    stream_url: songs.get(Number(songId)).remote_url, source: voted ? 'voted' : 'default',
   }
-  const upcoming = []
-  if (previous?.finalized) {
-    let cursor = (epoch + previous.id * windowSeconds) * 1000
-    for (const id of previous.selected) {
-      const song = songs.get(id), ends = cursor + song.duration * 1000
-      if (cursor > serverEpoch) upcoming.push({ id: `${previous.id}:${id}`, song,
-        starts_at: new Date(cursor).toISOString(), ends_at: new Date(ends).toISOString() })
-      cursor = ends
-    }
-  }
-  return { epoch, windowSeconds, blockNumber: block.number,
-    stats, delegation, represented, supportsSunoImport, lastFinalizedRound: Number(finalizedValue),
-    serverEpoch, receivedAt: performance.now(), current: entry, upcoming,
-    rounds: { current, previous }, nextFinalize: Number(finalizedValue) + 1 < roundId ? Number(finalizedValue) + 1 : null,
-    payoutRound: payoutValue <= finalizedValue ? Number(payoutValue) : null }
+  const schedule = [...scheduleOf(earlier), ...scheduleOf(previous)].filter(item => item.ends_at > serverEpoch)
+  const voting = votingId ? { id: votingId, open: status.open, closesAt: Number(status.closesAtMs), startsAt: Number(status.startsAtMs),
+    upNext: status.upNext.map(Number), projected: status.projected.map(Number), projectedVoted: Number(status.projectedVoted),
+    // The round right before the voting round already plays these: they cannot be voted for now.
+    blocked: previous ? previous.selected : [] } : null
+  return { epoch, blockNumber: block.number, started: lastFinalized > 0, songs,
+    stats, delegation, represented, supportsSunoImport, lastFinalizedRound: lastFinalized,
+    serverEpoch, receivedAt: performance.now(), current: entry, schedule, voting, line: line.map(Number), activity,
+    rounds: { current, previous },
+    nextFinalize: finalizable ? lastFinalized + 1 : null,
+    payoutRound: lastFinalized && payoutValue <= finalizedValue ? Number(payoutValue) : null }
 }
 
 export async function readArchive(roundId, account) {
   const snapshot = await readSnapshot(account)
-  if (!Number.isInteger(roundId) || roundId < 1 || roundId >= snapshot.rounds.current.id) throw new Error('Choose a completed voting window.')
+  if (!Number.isInteger(roundId) || roundId < 1 || roundId > snapshot.lastFinalizedRound) throw new Error('Choose a round that is already fixed.')
   const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
   const options = { blockTag: snapshot.blockNumber }
   const [round, stats] = await Promise.all([readRound(contract, roundId, account, options), readStats(contract, roundId, options)])
-  return { round, stats, epoch: snapshot.epoch, windowSeconds: snapshot.windowSeconds }
+  return { round, stats, epoch: snapshot.epoch }
 }
 
 export async function transactionReceipt(hash, expectedEvent, account, action) {

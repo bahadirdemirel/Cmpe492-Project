@@ -146,6 +146,9 @@ CHAIN_ID = int(os.getenv('CHAIN_ID', '31337'))
 WALLET_LOGIN_DOMAIN = os.getenv('WALLET_LOGIN_DOMAIN', 'localhost:5173')
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
 
+# Bundled songs for the local demo (`npm run demo`), served at /api/demo-songs/<name>.
+DEMO_SONGS_DIR = BASE_DIR / 'demo_songs'
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
@@ -166,6 +169,7 @@ REST_FRAMEWORK = {
         'auth': '20/minute',
         'source_lookup': '15/minute',
         'drive_audio': '120/minute',
+        'dev_gas': '10/minute',
     },
 }
 

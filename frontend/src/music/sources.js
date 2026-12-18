@@ -53,6 +53,15 @@ export function parseAudioUrl(value) {
   return url.href
 }
 
+/** The contract accepts 15 s to 5 min; check before the user pays the upload fee. */
+export function songLengthProblem(seconds, min = 15, max = 300) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'This audio has no readable length. Use a finished recording, not a live stream.'
+  if (seconds < min) return `This song is ${seconds.toFixed(1)} seconds long. Songs must be at least ${min} seconds.`
+  // Registration rounds the length up to whole milliseconds.
+  if (Math.ceil(seconds * 1000) > max * 1000) return `This song is ${(seconds / 60).toFixed(1)} minutes long. Songs can be at most ${max / 60} minutes.`
+  return ''
+}
+
 export function songSource(url) {
   try {
     const source = parseSunoUrl(url)

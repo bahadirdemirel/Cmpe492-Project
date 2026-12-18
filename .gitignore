@@ -253,6 +253,10 @@ contracts/coverage.json
 contracts/ignition/deployments/chain-31337/
 qa/web/runtime/
 
+# Local demo (npm run demo): logs, bot flag and the demo database are recreated on every start
+demo/.runtime/
+backend/demo.sqlite3*
+
 # OS / editor
 .DS_Store
 Thumbs.db

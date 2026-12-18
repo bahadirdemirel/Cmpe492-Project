@@ -57,7 +57,7 @@ export function GlobalPlayer({ broadcast, refresh }) {
     <div className="track-info">
       <span className="live-label">● GLOBAL JUKEBOX</span>
       <strong>{current ? current.song.title : 'Waiting for playable music'}</strong>
-      {current && <span className="muted">{current.song.artist || 'Unknown artist'} · {current.source === 'voted' ? 'Community selection' : 'Library rotation'}</span>}
+      {current && <span className="muted">{current.song.artist || 'Unknown artist'} · Round #{current.round} · {current.source === 'voted' ? 'Community vote' : 'Rotation line'}</span>}
     </div>
     <div className="player-controls">
       <progress value={progress} max={current?.song.duration || 1} aria-label="Live playback progress" />

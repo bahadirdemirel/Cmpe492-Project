@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { isDriveAudioUrl, parseAudioUrl, parseSunoUrl } from '../music/sources.js'
+import { isDriveAudioUrl, parseAudioUrl, parseSunoUrl, songLengthProblem } from '../music/sources.js'
+import { MAX_SONG_SECONDS, MIN_SONG_SECONDS } from '../web3/config.js'
 import { playableAudioUrl } from '../music/audio-source.js'
 
 export function RemoteUploadForm({ busy, canPay, submit, inspectSuno, supportsSunoImport = false }) {
@@ -67,6 +68,7 @@ export function RemoteUploadForm({ busy, canPay, submit, inspectSuno, supportsSu
       <button type="button" className={`button ${mode === 'suno' ? 'accent' : ''}`} aria-pressed={mode === 'suno'} disabled={busy} onClick={() => changeMode('suno')}>Upload from Suno</button>
     </div>
     <p className="muted section-help">Audio stays on its original host. Registration costs 0.01 JUKE once, paid from your wallet.</p>
+    <p className="notice">Songs must be between {MIN_SONG_SECONDS} seconds and {MAX_SONG_SECONDS / 60} minutes long. The length is checked before you pay. New songs join the end of the rotation line.</p>
     <p className="muted section-help">Google Drive audio files smaller than 20 MB are supported. Share the file as Anyone with the link → Viewer, then check the URL below.</p>
     {mode === 'suno' && <>
       <p className="notice">Add a Suno song link and a playable audio URL for the same song. The Suno link preserves its source; the audio URL lets the global jukebox play and synchronize it automatically.</p>
@@ -94,15 +96,16 @@ export function RemoteUploadForm({ busy, canPay, submit, inspectSuno, supportsSu
       {probe && <audio key={probe.id} src={playableAudioUrl(probe.url)} preload="metadata" onLoadedMetadata={event => {
         if (probe.id !== attempt.current) return
         const seconds = event.currentTarget.duration
-        if (!Number.isFinite(seconds) || seconds < 0.5 || seconds > 3600) { setDurationMs(null); setError('Use a finite audio recording between 0.5 seconds and one hour.'); return }
+        const problem = songLengthProblem(seconds)
+        if (problem) { setDurationMs(null); setError(problem); return }
         setDurationMs(Math.ceil(seconds * 1000)); setError('')
       }} onError={() => { if (probe.id === attempt.current) { setDurationMs(null); setError('This URL could not be loaded as audio. Use a public, directly playable audio URL.') } }} />}
-      {durationMs && <p>Detected duration: {(durationMs / 1000).toFixed(2)} seconds · global playback supported</p>}
+      {durationMs && <p>Detected length: {(durationMs / 1000).toFixed(1)} seconds · fits the {MIN_SONG_SECONDS} s – {MAX_SONG_SECONDS / 60} min rule</p>}
       <label>Title<input required disabled={working} maxLength={200} value={title} onChange={event => setTitle(event.target.value)} /></label>
       <label>Artist<input disabled={working} maxLength={200} value={artist} onChange={event => setArtist(event.target.value)} /></label>
       {error && <p className="field-error" role="alert">{error}</p>}
       <button className="button accent" disabled={working || !canPay || !checked || (mode === 'suno' && (!source || !supportsSunoImport))}>{mode === 'suno' ? 'Register Suno song from wallet' : 'Register URL from wallet'}</button>
     </form>
-    <p className="muted section-help">Public audio URLs remain accessible outside this app. Both registration modes use the same listening payments, voting, time budget and refunds.</p>
+    <p className="muted section-help">Public audio URLs remain accessible outside this app. Both registration modes use the same listening payments, voting and refunds.</p>
   </section>
 }
