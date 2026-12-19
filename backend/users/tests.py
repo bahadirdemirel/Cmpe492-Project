@@ -24,7 +24,7 @@ class WalletAddressTests(TestCase):
     def test_users_without_wallet_do_not_collide(self):
         User.objects.create_user(username='a', wallet_address='')
         User.objects.create_user(username='b')
-        self.assertEqual(User.objects.filter(wallet_address__isnull=True).count(), 2)
+        self.assertEqual(User.objects.filter(username__in=['a', 'b'], wallet_address__isnull=True).count(), 2)
 
 
 class AuthApiTests(TestCase):

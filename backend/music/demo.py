@@ -14,9 +14,8 @@ from .chain import ChainError, rpc
 DEMO_SONG = re.compile(r'JukeBoxDemo(?:[1-9]|10)\.wav')
 LOOPBACK_HOSTS = {'localhost', '127.0.0.1', '::1'}
 LOCAL_CHAIN_ID = 31337
-# Gas money for the demo: top up to TARGET whenever the wallet holds less than MINIMUM.
-GAS_MINIMUM_WEI = 10**18
-GAS_TARGET_WEI = 100 * 10**18
+# Each "Get Test 100 ETH" click adds this much test ETH (gas money) on the local chain.
+TEST_ETH_GRANT_WEI = 100 * 10**18
 
 
 def local_chain():
@@ -69,7 +68,7 @@ def _unsatisfiable(size):
 
 
 class LocalGasView(APIView):
-    """Give the signed-in user's linked wallet test ETH for gas, on the local Hardhat chain only."""
+    """Add 100 test ETH (gas money) to the signed-in user's linked wallet, on the local Hardhat chain only."""
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'dev_gas'
 
@@ -80,10 +79,8 @@ class LocalGasView(APIView):
         if not address:
             return Response({'detail': 'Link your wallet to this account first.'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            balance = int(rpc('eth_getBalance', [address, 'latest']), 16)
-            if balance < GAS_MINIMUM_WEI:
-                rpc('hardhat_setBalance', [address, hex(GAS_TARGET_WEI)])
-                balance = GAS_TARGET_WEI
+            balance = int(rpc('eth_getBalance', [address, 'latest']), 16) + TEST_ETH_GRANT_WEI
+            rpc('hardhat_setBalance', [address, hex(balance)])
         except (ChainError, TypeError, ValueError) as exc:
             return Response({'detail': f'The local chain is unavailable: {exc}'}, status=status.HTTP_502_BAD_GATEWAY)
         return Response({'address': address, 'balance_wei': str(balance)})

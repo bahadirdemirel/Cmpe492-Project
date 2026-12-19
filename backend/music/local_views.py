@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import serializers
+from rest_framework import permissions, serializers
 from rest_framework.exceptions import ValidationError, PermissionDenied, NotFound
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -57,7 +57,16 @@ class TitleInput(serializers.Serializer):
     title = serializers.CharField(max_length=120)
 
 
+class IsLocalListener(permissions.BasePermission):
+    message = 'Admin accounts cannot participate in local rooms.'
+
+    def has_permission(self, request, view):
+        return not request.user.is_staff
+
+
 class LocalView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsLocalListener]
+
     def handle_exception(self, exc):
         if isinstance(exc, ChainError):
             return Response({'detail': str(exc)}, status=502)

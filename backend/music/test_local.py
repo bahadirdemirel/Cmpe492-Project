@@ -45,6 +45,31 @@ class LocalRoomTests(TestCase):
         self.client.force_authenticate(self.other)
         self.assertEqual(self.client.post('/api/local/rooms/', {'title': 'Room'}).status_code, 400)
 
+    def test_staff_cannot_participate_even_with_an_existing_wallet_and_room(self):
+        active, _ = self.activate(); pk = active['room']['id']
+        self.owner.is_staff = True
+        self.owner.save(update_fields=['is_staff'])
+        with mock.patch('music.local_chain.admission') as admission:
+            for method, path, data in [
+                ('get', '/api/local/config/', {}),
+                ('get', '/api/local/rooms/', {}),
+                ('post', '/api/local/rooms/', {'title': 'Staff room'}),
+                ('post', '/api/local/join/', {'code': active['invite_code']}),
+                ('get', f'/api/local/rooms/{pk}/', {}),
+                ('patch', f'/api/local/rooms/{pk}/', {'title': 'Changed'}),
+                ('post', f'/api/local/rooms/{pk}/activate/', {}),
+                ('post', f'/api/local/rooms/{pk}/invite/', {}),
+                ('post', f'/api/local/rooms/{pk}/admission/', {}),
+                ('get', f'/api/local/rooms/{pk}/members/', {}),
+                ('post', f'/api/local/rooms/{pk}/leave/', {}),
+                ('post', f'/api/local/rooms/{pk}/members/{self.guest.pk}/remove/', {}),
+                ('post', f'/api/local/rooms/{pk}/members/{self.guest.pk}/allow/', {}),
+            ]:
+                with self.subTest(method=method, path=path):
+                    self.assertEqual(getattr(self.client, method)(path, data).status_code, 403)
+            admission.assert_not_called()
+        self.assertEqual(LocalRoom.objects.get(pk=pk).title, 'Restaurant')
+
     def test_draft_is_reused_and_cannot_activate_without_an_onchain_payment(self):
         first = self.draft(); second = self.draft()
         self.assertEqual(first['id'], second['id'])

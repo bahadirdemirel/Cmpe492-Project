@@ -66,7 +66,8 @@ What you see:
   Demo10 ranks 4th, so demo4 gets the vote back.
 - **From round 3 on,** demo1–demo5 act as bots. They vote at random moments in
   each voting window (sometimes skipping), have favourite songs, and sometimes
-  listen. Pause or resume them from a second terminal:
+  listen. Pause or resume them with the **Demo users** switch in the
+  [admin panel](#admin-panel), or from a second terminal:
   `npm.cmd run demo:bots:pause`, `npm.cmd run demo:bots:resume`,
   `npm.cmd run demo:bots:status`.
 
@@ -77,8 +78,9 @@ so the demo works offline. Your own uploads still use public https links.
 chain ID 31337). Each start is a new chain, so after a restart use MetaMask →
 Settings → Advanced → **Clear activity tab data**. Otherwise MetaMask keeps old
 transaction counts and payments fail. On the local chain the wallet panel's
-**Get test ETH** button tops up gas money, and claiming JUKE does it too when
-the wallet is low.
+**Get Test 100 ETH** button adds 100 test ETH for fees each time it is clicked.
+**Get 1000 JukeCoin** claims the contract's faucet (1000 JUKE, once a day);
+the claim is a transaction, so the wallet needs a little test ETH first.
 
 Logs are in `demo/.runtime/`. Stop everything with Ctrl+C.
 
@@ -91,6 +93,49 @@ Logs are in `demo/.runtime/`. Stop everything with Ctrl+C.
 The older five-user demo ([docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md),
 `qa/demo/`, `qa/web/`) was written for the previous fixed-length time slots
 (`windowSeconds`). It has not been updated to the 3-song rounds yet.
+
+## Admin panel
+
+When running `npm run demo`, log in on the normal login page as **`admin`**, password **`admin`**. Admin
+accounts always open the admin panel at http://localhost:5173/admin-panel and
+cannot use the radio: they cannot open the listener pages or link a wallet, so
+they never vote, pay for listens or upload. Normal users never see the panel;
+`/admin-panel` sends them back to the radio, and the API refuses its data to them.
+
+The panel is read-only and updates every few seconds:
+
+- **Key numbers:** songs (Suno and direct), users (demo users counted
+  separately; admin accounts are not counted), JUKE given by the faucet, JUKE
+  burned by upload fees, JUKE waiting in voting escrow, paid listens, votes, JUKE
+  in circulation, playlists and favorites.
+- **Live broadcast:** the song playing now, the voting countdown, and the
+  current and next round.
+- **Live transactions:** every JUKE movement on the contract with its type,
+  from and to (username and address), amount, song, round and transaction hash.
+  Filter by type, or pause the table while reading.
+- **Charts:** votes and paid listens per round, top songs by votes and top
+  uploaders by JUKE earned.
+- **Past round results, rotation line and system health** (keeper and payment
+  backlog). Each played song shows its votes. Click a finished round to open its
+  detail page (`/admin-panel/rounds/<number>`): the played lineup, the vote
+  ranking (with the tie rule), every vote and who placed it, each voter's spend
+  and refund, and the paid listens while it played. A round that is still
+  playing shows "Wait until the round is closed" instead.
+- **Demo users switch:** pauses or resumes demo1–demo5 when the system was
+  started with `npm.cmd run demo`. Otherwise the panel shows "System is started
+  without demo option". All the statistics work in both cases.
+
+The demo account is created only when debug mode, local chain ID 31337 and the
+explicit demo flag configuration are all enabled. It is a staff viewer, without
+superuser privileges, and is only created when missing. A changed password is
+kept and existing users are never promoted. Normal deployments do not receive
+default credentials: create an administrator with `python manage.py createsuperuser`
+or provision a staff account with a private password. Any staff account opens the panel.
+
+> **Security note:** `admin` / `admin` is meant for running the project on your
+> own computer. If you deploy it on a server that other people can reach, change
+> the password first, in Django admin (http://localhost:8000/admin/) or with
+> `python manage.py changepassword admin`.
 
 ## Architecture
 

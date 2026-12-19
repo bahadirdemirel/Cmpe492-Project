@@ -5,9 +5,8 @@ import { receiptActivity, transactionWindow } from '../music/transaction-history
 
 const provider = new JsonRpcProvider(CHAIN_RPC_URL, undefined, { cacheTimeout: -1 })
 const tokenInterface = new Interface([...JUKECOIN_ABI,
-  'event Transfer(address indexed from,address indexed to,uint256 value)',
   'event Approval(address indexed owner,address indexed spender,uint256 value)',
-  'event FaucetClaimed(address indexed account,uint256 amount)'])
+])
 const localInterface = new Interface([...LOCAL_ABI,
   'event LocalCreatorPaid(uint256 indexed roomId,uint256 indexed session,uint256 indexed roundId,uint256 songId,address uploader,uint256 amount)',
   'event LocalVoteRefunded(uint256 indexed roomId,uint256 indexed session,uint256 indexed roundId,uint256 songId,address voter,uint256 amount)'])
