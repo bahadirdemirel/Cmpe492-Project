@@ -115,7 +115,7 @@ export default function AdminPage() {
         <Stat label="Users" value={stats ? `${stats.users}${stats.demo_users ? ` (${stats.demo_users} demo)` : ''}` : '…'}
           sub={stats && `${stats.linked_wallets} wallets linked · ${stats.new_today} new today`} />
         <Stat label="JUKE From Faucet" value={ledger ? juke(totals.minted) : '…'} sub={plural(totals.claims, 'claim')} accent="cyan" />
-        <Stat label="JUKE Burned" value={ledger ? juke(totals.burned) : '…'} sub={`upload fees · ${plural(totals.uploads, 'upload')}`} />
+        <Stat label="JUKE Burned" value={ledger ? juke(totals.burned) : '…'} sub={`${plural(totals.uploads, 'upload fee')} · ${plural(totals.golden, 'Golden Vote')}`} />
         <Stat label="JUKE In Global Voting Escrow" value={ledger ? juke(ledger.escrow) : '…'} sub="waiting to be paid out or refunded" />
         <Stat label="Paid Listens" value={ledger ? totals.listens : '…'} sub={`${juke(totals.listenAmount)} JUKE to uploaders`} />
         <Stat label="Global Votes" value={ledger ? totals.votes : '…'} sub={`${juke(totals.paidOut)} JUKE to creators · ${juke(totals.refunded)} refunded`} />

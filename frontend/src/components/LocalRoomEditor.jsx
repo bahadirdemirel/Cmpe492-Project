@@ -30,7 +30,7 @@ export function LocalRoomEditor({ library, playlists, initial, disabled, canSubm
       const playlist = playlists.find(item => String(item.id) === event.target.value)
       if (playlist) setIds(playlist.songs.filter(song => library.some(item => item.id === song.id)).map(song => song.onchain_id))
     }}><option value="">Choose a playlist…</option>{playlists.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-    <h3>Room playlist · {ids.length}/50</h3>
+    <h3>Room Playlist · {ids.length}/50</h3>
     <div className="card flush nested-rows"><ol className="track-rows">{ids.map((id, index) => {
       const song = library.find(song => song.onchain_id === id) || { title: `Song #${id}`, duration: 0 }
       return <TrackRow key={id} song={song} number={index + 1} extra={<span className="playlist-order">

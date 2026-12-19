@@ -1,6 +1,6 @@
 const events = { registerSong: 'SongRegistered', listen: 'ListenPaid', vote: 'VotesPurchased',
   voteFor: 'DelegatedVotesPurchased', setVotingDelegate: 'VotingDelegateSet', registerSunoSong: 'SunoSongRegistered',
-  voteBatch: 'BatchVotesPurchased', voteBatchFor: 'BatchVotesPurchased' }
+  voteBatch: 'BatchVotesPurchased', voteBatchFor: 'BatchVotesPurchased', goldenVote: 'GoldenVotePurchased' }
 
 export function parseAction(value) {
   try {

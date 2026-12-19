@@ -41,6 +41,17 @@ test('local creation and refunds use the actual treasury and preserve session id
   assert.deepEqual(rows.map(row => row.kind), ['room_fee', 'refund'])
   assert.equal(rows[1].session, 2); assert.equal(rows[1].received, 3n)
 })
+test('a Golden Vote shows its uploader share and its burn as two classified movements', () => {
+  const logs = [event(tokenInterface, token, 'Transfer', [owner, delegate, 1n], 0),
+    event(tokenInterface, token, 'Transfer', [owner, ZeroAddress, 9999n], 1),
+    event(tokenInterface, token, 'GoldenVotePurchased', [3, 7, owner, delegate, 10000n, 1n, 9999n], 2)]
+  const rows = receiptActivity(receipt(logs), options)
+  assert.deepEqual(rows.map(row => [row.kind, row.paid, row.round, row.songId]), [['golden', 1n, 3, 7], ['golden_burn', 9999n, 3, 7]])
+  assert.equal(historyDescription(rows[1], () => 'Gold'), 'Golden Vote · burned · Gold · round #3')
+  const income = receiptActivity(receipt(logs), { ...options, account: delegate })
+  assert.deepEqual(income.map(row => [row.kind, row.received]), [['golden', 1n]])
+  assert.equal(historyDescription(income[0], () => 'Gold'), 'Golden Vote income · Gold · round #3')
+})
 test('amounts read like money and descriptions name songs with correct plurals', () => {
   const unit = 10n ** 18n
   assert.equal(readableAmount(0n), '0')

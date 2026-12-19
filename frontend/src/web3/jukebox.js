@@ -11,9 +11,16 @@ let clock = null
 const ACTIVITY_BLOCKS = 600
 const ACTIVITY_LIMIT = 30
 
-async function readRound(contract, id, account, options) {
+/** The round's Golden Vote as { voter, songId }, or null (none bought, or an older deployment). */
+async function readGolden(contract, id, supported, options) {
+  if (!supported || !id || id < 1) return null
+  const [voter, songId] = await contract.goldenVotes(id, options)
+  return songId === 0n ? null : { voter: voter.toLowerCase(), songId: Number(songId) }
+}
+
+async function readRound(contract, id, account, options, goldenSupported = false) {
   if (!id || id < 1) return null
-  const data = await contract.getRound(id, options)
+  const [data, golden] = await Promise.all([contract.getRound(id, options), readGolden(contract, id, goldenSupported, options)])
   const candidates = await Promise.all(data[0].map(async (songId, index) => ({
     id: Number(songId), song: songs.get(Number(songId)), votes: Number(data[1][index]),
     my_votes: account ? Number(await contract.voteQuantity(id, songId, account, options)) : 0,
@@ -21,7 +28,7 @@ async function readRound(contract, id, account, options) {
   })))
   const startsAt = Number(data[5]), endsAt = Number(data[6])
   return { id, candidates, selected: data[2].map(Number), finalized: data[3], payouts_complete: data[4],
-    starts_at: startsAt, ends_at: endsAt, voted_count: Number(data[7]), seconds: (endsAt - startsAt) / 1000 }
+    starts_at: startsAt, ends_at: endsAt, voted_count: Number(data[7]), seconds: (endsAt - startsAt) / 1000, golden }
 }
 
 /** Tracks of a fixed round with their start and end times. */
@@ -30,7 +37,8 @@ function scheduleOf(round) {
   let cursor = round.starts_at
   return round.selected.map((id, index) => {
     const song = songs.get(id), entry = { key: `${round.id}:${index}`, round: round.id, song,
-      starts_at: cursor, ends_at: cursor + song.duration * 1000, source: index < round.voted_count ? 'voted' : 'default' }
+      starts_at: cursor, ends_at: cursor + song.duration * 1000, source: index < round.voted_count ? 'voted' : 'default',
+      golden: round.golden?.songId === id }
     cursor = entry.ends_at
     return entry
   })
@@ -97,8 +105,9 @@ export async function readSnapshot(account, representedOwner) {
   ])
   const epoch = Number(epochValue), lastFinalized = Number(finalizedValue), votingId = Number(status.roundId)
   const supportsSunoImport = await contract.supportsSunoImport(options)
-  let supportsBatchVoting = false
+  let supportsBatchVoting = false, supportsGoldenVote = false
   try { supportsBatchVoting = await contract.supportsBatchVoting(options) } catch { /* Older deployment. */ }
+  try { supportsGoldenVote = await contract.supportsGoldenVote(options) } catch { /* Older deployment. */ }
   if (cacheEpoch !== epoch) { songs.clear(); blockTimes.clear(); clock = null; cacheEpoch = epoch }
   if (!clock || block.number !== clock.block) clock = { block: block.number, epoch: block.timestamp * 1000, at: performance.now() }
   const serverEpoch = clock.epoch + (performance.now() - clock.at)
@@ -111,38 +120,35 @@ export async function readSnapshot(account, representedOwner) {
       duration: Number(song.durationMs) / 1000, uploader_address: song.uploader.toLowerCase() })
   }))
   const statsRound = votingId || 1
-  const [current, previous, earlier, stats, delegation, represented, activity] = await Promise.all([
-    readRound(contract, votingId, account, options), readRound(contract, lastFinalized, account, options),
-    readRound(contract, lastFinalized - 1, account, options), readStats(contract, statsRound, options),
+  const [current, previous, earlier, stats, delegation, represented, activity, lastGolden] = await Promise.all([
+    readRound(contract, votingId, account, options, supportsGoldenVote), readRound(contract, lastFinalized, account, options, supportsGoldenVote),
+    readRound(contract, lastFinalized - 1, account, options, supportsGoldenVote), readStats(contract, statsRound, options),
     readDelegation(contract, account, statsRound, options), readDelegation(contract, representedOwner, statsRound, options),
     readActivity(contract, block.number),
+    supportsGoldenVote && account ? contract.lastGoldenRound(account, options).then(Number) : 0,
   ])
   const [songId, start, end, playingRound, voted] = broadcast
+  const playingGolden = [current, previous, earlier].find(round => round?.id === Number(playingRound))?.golden
   const entry = songId === 0n ? null : {
     id: `${epoch}:${playingRound}:${songId}:${start}`, song: songs.get(Number(songId)), round: Number(playingRound),
     starts_at: new Date(Number(start)).toISOString(), ends_at: new Date(Number(end)).toISOString(),
     stream_url: songs.get(Number(songId)).remote_url, source: voted ? 'voted' : 'default',
+    golden: playingGolden?.songId === Number(songId) ? playingGolden : null,
   }
+  // The Golden Vote for the voting round: who holds it, or whether this wallet may still buy it.
+  const golden = supportsGoldenVote && votingId ? { taken: current?.golden || null, lastRound: lastGolden,
+    cooldown: Boolean(lastGolden) && votingId === lastGolden + 1 } : null
   const schedule = [...scheduleOf(earlier), ...scheduleOf(previous)].filter(item => item.ends_at > serverEpoch)
   const voting = votingId ? { id: votingId, open: status.open, closesAt: Number(status.closesAtMs), startsAt: Number(status.startsAtMs),
     upNext: status.upNext.map(Number), projected: status.projected.map(Number), projectedVoted: Number(status.projectedVoted),
     // The round right before the voting round already plays these: they cannot be voted for now.
     blocked: previous ? previous.selected : [] } : null
   return { epoch, blockNumber: block.number, started: lastFinalized > 0, songs,
-    stats, delegation, represented, supportsSunoImport, supportsBatchVoting, lastFinalizedRound: lastFinalized,
+    stats, delegation, represented, supportsSunoImport, supportsBatchVoting, supportsGoldenVote, golden, lastFinalizedRound: lastFinalized,
     serverEpoch, receivedAt: performance.now(), current: entry, schedule, voting, line: line.map(Number), activity,
     rounds: { current, previous, earlier },
     nextFinalize: finalizable ? lastFinalized + 1 : null,
     payoutRound: lastFinalized && payoutValue <= finalizedValue ? Number(payoutValue) : null }
-}
-
-export async function readArchive(roundId, account) {
-  const snapshot = await readSnapshot(account)
-  if (!Number.isInteger(roundId) || roundId < 1 || roundId > snapshot.lastFinalizedRound) throw new Error('Choose a round that is already fixed.')
-  const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
-  const options = { blockTag: snapshot.blockNumber }
-  const [round, stats] = await Promise.all([readRound(contract, roundId, account, options), readStats(contract, roundId, options)])
-  return { round, stats, epoch: snapshot.epoch }
 }
 
 /**
@@ -151,15 +157,16 @@ export async function readArchive(roundId, account) {
  * Call after readSnapshot, which loads the song durations used to time each slot.
  */
 export async function readSongHistory(ids) {
-  const history = new Map(ids.map(id => [id, { listens: 0, votes: 0, earned: 0n, slots: [] }]))
+  const history = new Map(ids.map(id => [id, { listens: 0, votes: 0, golden: 0, earned: 0n, slots: [] }]))
   if (!ids.length || !JUKECOIN_ADDRESS) return history
   const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
   const topic = name => contract.interface.getEvent(name).topicHash
   const songTopics = ids.map(id => zeroPadValue(toBeHex(id), 32))
   const logs = topics => provider.getLogs({ address: JUKECOIN_ADDRESS, fromBlock: 0, toBlock: 'latest', topics })
-  const [listens, votes, payouts, rounds] = await Promise.all([
+  const [listens, votes, payouts, rounds, goldens] = await Promise.all([
     logs([topic('ListenPaid'), null, songTopics]), logs([topic('VotesPurchased'), null, songTopics]),
     logs([topic('CreatorPaid'), null, songTopics]), logs([topic('RoundFinalized')]),
+    logs([topic('GoldenVotePurchased'), null, songTopics]),
   ])
   const each = (list, apply) => list.forEach(log => {
     const args = contract.interface.parseLog(log).args, item = history.get(Number(args.songId))
@@ -168,6 +175,7 @@ export async function readSongHistory(ids) {
   each(listens, (item, args) => { item.listens += 1; item.earned += args.amount })
   each(votes, (item, args) => { item.votes += Number(args.quantity) })
   each(payouts, (item, args) => { item.earned += args.amount })
+  each(goldens, (item, args) => { item.golden += 1; item.earned += args.creatorShare })
   for (const log of rounds) {
     const args = contract.interface.parseLog(log).args
     let cursor = Number(args.startMs)
@@ -211,6 +219,9 @@ export async function transactionReceipt(hash, expectedEvent, account, action) {
   }
   if (action?.method === 'vote' && (event.args.roundId !== BigInt(action.args[0]) || event.args.songId !== BigInt(action.args[1]) || event.args.quantity !== BigInt(action.args[2]))) {
     throw new Error('This transaction contains a different vote purchase.')
+  }
+  if (action?.method === 'goldenVote' && (event.args.roundId !== BigInt(action.args[0]) || event.args.songId !== BigInt(action.args[1]))) {
+    throw new Error('This transaction contains a different Golden Vote.')
   }
   if (action?.method === 'voteFor' && (event.args.voter.toLowerCase() !== action.args[0].toLowerCase() ||
     event.args.roundId !== BigInt(action.args[1]) || event.args.songId !== BigInt(action.args[2]) || event.args.quantity !== BigInt(action.args[3]))) {

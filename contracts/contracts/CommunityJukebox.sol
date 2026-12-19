@@ -13,9 +13,14 @@ import {JukeCoin} from "./JukeCoin.sol";
 ///
 /// No deposit account exists: votes stay in escrow only until their round is settled, then go to the
 /// uploader (selected track) or back to the voter (track not selected).
+///
+/// One Golden Vote per round puts a track in the first place of that round, whatever the vote counts.
+/// It costs GOLDEN_VOTE_PRICE: the uploader gets the price of one normal vote at once (a golden track
+/// always plays) and the rest is burned, so a Golden Vote for your own track is never free.
 contract CommunityJukebox is JukeCoin {
     uint256 public constant UPLOAD_PRICE = 10 ** 16;
     uint256 public constant VOTE_PRICE = 10 ** 15;
+    uint256 public constant GOLDEN_VOTE_PRICE = 10 * 10 ** 18;
     uint256 public constant SONGS_PER_ROUND = 3;
     /// @notice One round playing plus one round being chosen.
     uint256 public constant MIN_LIBRARY = 2 * SONGS_PER_ROUND;
@@ -48,6 +53,7 @@ contract CommunityJukebox is JukeCoin {
         uint256 payoutVoter;
     }
     struct Delegation { address delegate; uint256 votesPerRound; uint256 expiresAfterRound; }
+    struct GoldenVote { address voter; uint256 songId; }
 
     mapping(uint256 => SongInfo) private songs;
     mapping(uint256 => RoundInfo) private rounds;
@@ -66,6 +72,10 @@ contract CommunityJukebox is JukeCoin {
     mapping(uint256 => uint256) public registeredAt;
     mapping(uint256 => uint256) public lastSelectedRound;
     mapping(uint256 => string) public sunoSource;
+    /// @notice The round's Golden Vote (voter 0 while it is still available).
+    mapping(uint256 => GoldenVote) public goldenVotes;
+    /// @notice The last round a wallet bought the Golden Vote for; it must skip the round after it.
+    mapping(address => uint256) public lastGoldenRound;
 
     event SongRegistered(uint256 indexed songId, address indexed uploader);
     event SunoSongRegistered(uint256 indexed songId, address indexed uploader, string sourceUrl);
@@ -78,6 +88,7 @@ contract CommunityJukebox is JukeCoin {
     event VotingDelegateSet(address indexed owner, address indexed delegate, uint256 votesPerRound, uint256 expiresAfterRound);
     event DelegatedVotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address delegate, uint256 quantity, uint256 amount);
     event BatchVotesPurchased(uint256 indexed roundId, address indexed payer, address indexed delegate, uint256[] songIds, uint256[] quantities, uint256 amount);
+    event GoldenVotePurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address uploader, uint256 amount, uint256 creatorShare, uint256 burned);
 
     error InvalidSong();
     error InvalidMetadata();
@@ -90,6 +101,8 @@ contract CommunityJukebox is JukeCoin {
     error InvalidDelegation();
     error DelegationLimitExceeded();
     error InvalidVoteBatch();
+    error GoldenVoteTaken();
+    error GoldenVoteCooldown();
 
     constructor() {
         epoch = block.timestamp;
@@ -263,7 +276,8 @@ contract CommunityJukebox is JukeCoin {
         emit RoundFinalized(roundId, round.selected, voted, startMs, round.endMs);
     }
 
-    /// @dev Most-voted candidates first (stable: ties keep the first paid vote's order), then the line.
+    /// @dev The Golden Vote's track first, then the most-voted candidates (stable: ties keep the first
+    /// paid vote's order), then the line. `voted` counts the golden track too.
     function selection(uint256 roundId) private view returns (uint256[] memory chosen, uint256 voted) {
         uint256[] memory ordered = rounds[roundId].candidates;
         for (uint256 i = 1; i < ordered.length; ++i) {
@@ -275,9 +289,14 @@ contract CommunityJukebox is JukeCoin {
             }
             ordered[j] = key;
         }
-        voted = ordered.length < SONGS_PER_ROUND ? ordered.length : SONGS_PER_ROUND;
+        uint256 golden = goldenVotes[roundId].songId;
+        uint256[] memory picked = new uint256[](SONGS_PER_ROUND);
+        if (golden != 0) picked[voted++] = golden;
+        for (uint256 i; i < ordered.length && voted < SONGS_PER_ROUND; ++i) {
+            if (ordered[i] != golden) picked[voted++] = ordered[i];
+        }
         uint256[] memory top = new uint256[](voted);
-        for (uint256 i; i < voted; ++i) top[i] = ordered[i];
+        for (uint256 i; i < voted; ++i) top[i] = picked[i];
         chosen = fillFromLine(top, rounds[roundId - 1].selected);
     }
 
@@ -306,6 +325,29 @@ contract CommunityJukebox is JukeCoin {
     }
 
     function supportsBatchVoting() external pure returns (bool) { return true; }
+
+    function supportsGoldenVote() external pure returns (bool) { return true; }
+
+    /// @notice Puts `songId` first in `roundId`. One per round, first come first served, paid by the
+    /// caller's own wallet only (never by a voting delegate). A wallet that bought the Golden Vote for
+    /// round N cannot buy it for round N+1.
+    function goldenVote(uint256 roundId, uint256 songId) external {
+        if (roundId == 0 || roundId != currentVotingRound() || block.timestamp * 1000 >= votingClosesAt()) revert VotingClosed();
+        if (songId == 0 || songId > songCount) revert InvalidSong();
+        if (isSelected[roundId - 1][songId]) revert SongUnavailable();
+        if (goldenVotes[roundId].voter != address(0)) revert GoldenVoteTaken();
+        uint256 last = lastGoldenRound[msg.sender];
+        if (last != 0 && roundId == last + 1) revert GoldenVoteCooldown();
+        uint256 balance = balanceOf(msg.sender);
+        if (balance < GOLDEN_VOTE_PRICE) revert ERC20InsufficientBalance(msg.sender, balance, GOLDEN_VOTE_PRICE);
+        goldenVotes[roundId] = GoldenVote(msg.sender, songId);
+        lastGoldenRound[msg.sender] = roundId;
+        address uploader = songs[songId].uploader;
+        uint256 burned = GOLDEN_VOTE_PRICE - VOTE_PRICE;
+        _transfer(msg.sender, uploader, VOTE_PRICE);
+        _burn(msg.sender, burned);
+        emit GoldenVotePurchased(roundId, songId, msg.sender, uploader, GOLDEN_VOTE_PRICE, VOTE_PRICE, burned);
+    }
 
     /// @notice A favorite-song draft is one atomic wallet payment: every vote succeeds or all revert.
     function voteBatch(uint256 roundId, uint256[] calldata songIds, uint256[] calldata quantities) external {

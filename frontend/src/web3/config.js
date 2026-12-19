@@ -9,6 +9,8 @@ export const TOKEN_DECIMALS = 18
 export const PLAY_PRICE = parseUnits('0.001', 18)
 export const VOTE_PRICE = parseUnits('0.001', 18)
 export const UPLOAD_PRICE = parseUnits('0.01', 18)
+// A Golden Vote: the uploader gets one vote's price, the rest is burned.
+export const GOLDEN_VOTE_PRICE = parseUnits('10', 18)
 export const FAUCET_AMOUNT = parseUnits('1000', 18)
 // Mirrors CommunityJukebox constants.
 export const SONGS_PER_ROUND = 3
@@ -36,6 +38,10 @@ export const JUKECOIN_ABI = [
   'function voteBatch(uint256,uint256[],uint256[])',
   'function voteBatchFor(address,uint256,uint256[],uint256[])',
   'function voteFor(address,uint256,uint256,uint256)',
+  'function supportsGoldenVote() pure returns (bool)',
+  'function goldenVote(uint256,uint256)',
+  'function goldenVotes(uint256) view returns (address voter,uint256 songId)',
+  'function lastGoldenRound(address) view returns (uint256)',
   'function setVotingDelegate(address,uint256,uint256)',
   'function getDelegation(address,uint256) view returns (address,uint256,uint256,uint256,uint256)',
   'function getSongStats(uint256,uint256[]) view returns (uint256[],uint256[],uint256[],uint256[],uint256[])',
@@ -63,7 +69,9 @@ export const JUKECOIN_ABI = [
   'event FaucetClaimed(address indexed account,uint256 amount)',
   'event Transfer(address indexed from,address indexed to,uint256 value)',
   'event DelegatedVotesPurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,address delegate,uint256 quantity,uint256 amount)',
+  'event GoldenVotePurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,address uploader,uint256 amount,uint256 creatorShare,uint256 burned)',
   'error FaucetCooldownActive(uint256 nextClaimAt)',
+  'error GoldenVoteTaken()', 'error GoldenVoteCooldown()',
   'error ERC20InsufficientBalance(address sender,uint256 balance,uint256 needed)',
   'error VotingClosed()', 'error SongUnavailable()', 'error InvalidSong()', 'error InvalidMetadata()', 'error InvalidListen()',
   'error InvalidVoteQuantity()', 'error InvalidVoteBatch()', 'error CapacityReached()', 'error RoundNotReady()',

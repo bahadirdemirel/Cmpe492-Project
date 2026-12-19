@@ -4,7 +4,7 @@ import { juke, timeOf, TYPE_LABELS } from '../music/ledger.js'
 
 const PAGE = 50
 // Colour groups for the type badges: money moving between people, coins created or destroyed, and system steps.
-const TONE = { faucet: 'mint', upload: 'burn', vote: 'pay', delegated: 'pay', listen: 'pay', payout: 'back', refund: 'back',
+const TONE = { faucet: 'mint', upload: 'burn', vote: 'pay', delegated: 'pay', golden: 'gold', listen: 'pay', payout: 'back', refund: 'back',
   round: 'system', start: 'system', delegation: 'system', transfer: 'pay',
   room_fee: 'pay', room_vote: 'pay', room_payout: 'back', room_refund: 'back' }
 
@@ -27,6 +27,7 @@ function details(row, titleOf, nameOf, roomOf) {
     const by = row.type === 'delegated' ? ` · placed by ${nameOf(row.by).label}` : ''
     return `${row.quantity} × ${song}${by}`
   }
+  if (row.type === 'golden') return `★ ${song} plays first · ${juke(row.creatorShare)} to the uploader, ${juke(row.burned)} burned`
   if (row.type === 'upload') return `${song}${row.suno ? ' · Suno' : ''}`
   return song
 }
@@ -79,7 +80,7 @@ export function RoundsTable({ results, titleOf, now }) {
   const navigate = useNavigate()
   return <div className="card flush">
     <div className="card-head padded"><div><h2>Past Round Results</h2>
-      <p className="card-help">Voted songs are marked ★ with their votes in brackets; the rest came from the rotation line. Click a finished round for every vote, voter and paid listen.</p></div></div>
+      <p className="card-help">Voted songs are marked ★ with their votes in brackets; a gold Golden tag marks the Golden Vote song; the rest came from the rotation line. Click a finished round for every vote, voter and paid listen.</p></div></div>
     <div className="table-scroll">
       <table className="data-table">
         <thead><tr><th>Round</th><th>Played</th><th>Songs</th><th className="num">Votes</th><th className="num">Voters</th>
@@ -91,7 +92,8 @@ export function RoundsTable({ results, titleOf, now }) {
             <td><strong>#{round.id}</strong></td>
             <td className="mono">{timeOf(round.startMs)}–{timeOf(round.endMs)}{state && <span className={`type-badge round-state ${state === 'Playing' ? 'live' : 'system'}`}>{state}</span>}</td>
             <td className="details">{round.selected.map((id, index) => <span key={id} className={index < round.votedCount ? 'voted-song' : ''}>
-              {index < round.votedCount ? '★ ' : ''}{titleOf(id)}{index < round.votedCount ? ` (${round.songVotes[id] || 0})` : ''}
+              {round.golden?.songId === id ? <span className="golden-pill" title="Golden Vote">★ Golden</span>
+                : index < round.votedCount ? '★ ' : ''}{titleOf(id)}{index < round.votedCount ? ` (${round.songVotes[id] || 0})` : ''}
               {index < round.selected.length - 1 ? ', ' : ''}</span>)}</td>
             <td className="num">{round.votes}</td><td className="num">{round.voters}</td><td className="num">{round.listens}</td>
             <td className="num">{juke(round.paidOut)}</td><td className="num">{juke(round.refunded)}</td>

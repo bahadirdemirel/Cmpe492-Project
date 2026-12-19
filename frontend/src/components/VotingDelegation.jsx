@@ -11,7 +11,7 @@ export function VotingDelegation({ snapshot, account, canPay, busy, run, start, 
   const currentRound = snapshot?.voting?.id
   const active = mandate && mandate.delegate !== ZeroAddress && mandate.expires >= currentRound
   return <div className="card">
-    <h2>Voting delegation</h2>
+    <h2>Voting Delegation</h2>
     <p className="card-help">Let one trusted wallet spend paid votes from your wallet, with a cap per round and an expiry of 1–144 rounds. The delegate pays gas. Your own votes are separate from this cap.</p>
     {mandate && <p className={`delegate-state ${active ? 'on' : ''}`}>{active ? <>Delegate <span className="mono">{mandate.delegate}</span> · {mandate.remaining}/{mandate.limit} votes left this round · expires after round #{mandate.expires}</> : 'No active voting delegate.'}</p>}
     <form className="stack" onSubmit={event => { event.preventDefault(); run(async () => {
@@ -30,7 +30,7 @@ export function VotingDelegation({ snapshot, account, canPay, busy, run, start, 
         <button className="btn" type="button" disabled={busy || !canPay || !active} onClick={() => run(() => start('setVotingDelegate', [ZeroAddress, 0, 0], 'Revoke voting delegate'))}>Revoke</button></div>
     </form>
     <div className="divider" />
-    <h3>Vote on someone’s behalf</h3>
+    <h3>Vote On Someone’s Behalf</h3>
     <p className="card-help">Enter the owner who authorized your wallet. Vote buttons then spend that owner’s JUKE within their cap; refunds return to them.</p>
     <form className="input-row" onSubmit={event => { event.preventDefault(); run(async () => {
       if (!isAddress(ownerInput) || ownerInput.toLowerCase() === ZeroAddress || ownerInput.toLowerCase() === account?.toLowerCase()) throw new Error('Enter the authorizing owner’s wallet address.')

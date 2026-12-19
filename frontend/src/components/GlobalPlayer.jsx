@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { playableAudioUrl } from '../music/audio-source.js'
 import { PlayerBar } from './PlayerBar.jsx'
 
-export function GlobalPlayer({ broadcast, refresh, favorite, label = '' }) {
+export function GlobalPlayer({ broadcast, refresh, favorite, label = '', nameOf = null }) {
   const audioRef = useRef(null)
   const snapshot = useRef(broadcast)
   useEffect(() => { snapshot.current = broadcast }, [broadcast])
@@ -53,9 +53,10 @@ export function GlobalPlayer({ broadcast, refresh, favorite, label = '' }) {
     setJoined(false)
     audioRef.current?.pause()
   }
-  const current = broadcast?.current
-  return <PlayerBar mode="live" title={current ? current.song.title : 'Waiting for playable music'}
-    subtitle={current ? `${label ? `${label} · ` : ''}${current.song.artist || 'Unknown artist'} · ${label ? `Round #${current.round}` : 'Current round'} · ${current.source === 'voted' ? 'Community vote' : 'Rotation line'}` : label ? 'The room is paused, closed or waiting to start.' : 'The broadcast starts once the library has enough songs.'}
+  const current = broadcast?.current, golden = current?.golden
+  const source = golden ? `Golden Vote${nameOf ? ` by ${nameOf(golden.voter)}` : ''}` : current?.source === 'voted' ? 'Community vote' : 'Rotation line'
+  return <PlayerBar mode="live" title={current ? current.song.title : 'Waiting for playable music'} golden={Boolean(golden)}
+    subtitle={current ? `${label ? `${label} · ` : ''}${current.song.artist || 'Unknown artist'}${label ? ` · Round #${current.round}` : ''} · ${source}` : label ? 'The room is paused, closed or waiting to start.' : 'The broadcast starts once the library has enough songs.'}
     playing={joined} onToggle={joined ? leave : join} toggleDisabled={!current}
     toggleLabel={joined ? 'Pause the live broadcast' : 'Join the live broadcast'}
     progress={progress} duration={current?.song.duration || 0} favorite={current ? favorite : null}

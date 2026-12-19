@@ -16,7 +16,7 @@ export function VoteDraft({ storageKey, songs, snapshot, open = snapshot.voting?
     blocked: snapshot.voting?.blocked, balance, remaining, candidates: snapshot.rounds.current?.candidates.map(row => row.id) }) }
   catch (problem) { error = problem.message }
   const total = draft.entries.reduce((sum, row) => sum + (Number.isSafeInteger(Number(row.quantity)) && Number(row.quantity) > 0 && Number(row.quantity) <= 1000 ? Number(row.quantity) : 0), 0)
-  return <article className="card vote-draft"><h2>Favorite vote draft</h2>
+  return <article className="card vote-draft"><h2>Favorite Vote Draft</h2>
     <p>Choose several favorites, review the total and submit them in one wallet transaction. If any vote is invalid, the entire purchase fails without a JUKE charge.</p>
     <p>Target round #{draft.round || '—'} · {draft.entries.length}/24 songs · {total} votes · {formatUnits(BigInt(total) * VOTE_PRICE, 18)} JUKE.</p>
     {representedOwner && <p>Paying owner: {representedOwner}. Your delegate allowance applies to the whole draft.</p>}

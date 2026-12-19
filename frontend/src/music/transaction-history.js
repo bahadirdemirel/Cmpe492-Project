@@ -44,6 +44,12 @@ export function receiptActivity(receipt, { account, tokenAddress, localConfig, t
       case 'ListenPaid': classify(a.listener, a.uploader, a.amount, 'listen', { songId: Number(a.songId) }); break
       case 'VotesPurchased': classify(a.voter, tokenAddress, a.amount, 'vote', { songId: Number(a.songId), round: Number(a.roundId),
         quantity: Number(a.quantity), delegate: delegated.get(`${a.roundId}:${a.songId}:${lower(a.voter)}`) }); break
+      case 'GoldenVotePurchased': {
+        const details = { songId: Number(a.songId), round: Number(a.roundId) }
+        classify(a.voter, a.uploader, a.creatorShare, 'golden', details)
+        classify(a.voter, zero, a.burned, 'golden_burn', details)
+        break
+      }
       case 'CreatorPaid': classify(tokenAddress, a.uploader, a.amount, 'creator', { songId: Number(a.songId), round: Number(a.roundId) }); break
       case 'VoteRefunded': classify(tokenAddress, a.voter, a.amount, 'refund', { songId: Number(a.songId), round: Number(a.roundId) }); break
     }
@@ -82,6 +88,7 @@ export function historyTotals(rows) {
 export function historyDescription(row, titleOf = id => `Song #${id}`) {
   const kind = { faucet: 'Faucet claim', registration: 'Song registration', listen: row.paid > 0n ? 'Individual listen' : 'Listening income',
     vote: row.roomId ? 'Local votes' : row.delegate ? 'Delegated votes paid from your wallet' : 'Global votes',
+    golden: row.paid > 0n ? 'Golden Vote · uploader’s share' : 'Golden Vote income', golden_burn: 'Golden Vote · burned',
     creator: 'Selected-song income', refund: 'Vote refund', room_fee: row.paid > 0n ? 'Room creation' : 'Platform room fee income',
     approval: 'JUKE spending approval', transfer: 'Token transfer' }[row.kind] || 'JUKE activity'
   const quantity = row.quantity ? ` · ${row.quantity} ${row.quantity === 1 ? 'vote' : 'votes'}` : ''

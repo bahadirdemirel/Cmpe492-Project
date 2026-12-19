@@ -2,9 +2,9 @@ import { mmss as clock } from '../music/rounds.js'
 import { Equalizer, FavoriteButton, PlayIcon } from './ui.jsx'
 
 /** The persistent bottom bar: track info and a LIVE / ON-DEMAND badge on the left, controls on the right. */
-export function PlayerBar({ mode, title, subtitle, playing, onToggle, toggleLabel, toggleDisabled, progress, duration, favorite, hint, extra, error, children }) {
+export function PlayerBar({ mode, title, subtitle, playing, onToggle, toggleLabel, toggleDisabled, progress, duration, favorite, hint, extra, error, golden = false, children }) {
   const percent = duration > 0 ? Math.min(100, (progress / duration) * 100) : 0
-  return <footer className="player-bar">
+  return <footer className={`player-bar ${golden ? 'golden' : ''}`}>
     <div className="player-inner">
       <div className="player-track">
         <span className="player-art"><Equalizer playing={playing} /></span>
@@ -12,6 +12,7 @@ export function PlayerBar({ mode, title, subtitle, playing, onToggle, toggleLabe
           <div className="player-title-row">
             <strong className="player-title">{title}</strong>
             <span className={`mode-badge ${mode}`}>{mode === 'live' ? 'Live' : 'On-demand'}</span>
+            {golden && <span className="mode-badge gold"><span aria-hidden="true">★ </span>Golden Vote</span>}
           </div>
           <span className="player-subtitle">{subtitle}</span>
         </div>

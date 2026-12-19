@@ -49,6 +49,8 @@ export function describeError(err) {
     case 'InvalidListen': return 'This listen was already paid. Check the saved transaction.'
     case 'InvalidDelegation': return 'The voting mandate is missing, expired or belongs to another delegate. Check the owner and expiry.'
     case 'DelegationLimitExceeded': return 'This purchase exceeds the owner’s remaining delegated votes for this round.'
+    case 'GoldenVoteTaken': return 'Someone else already used the Golden Vote for this round. Your JUKE was not charged.'
+    case 'GoldenVoteCooldown': return 'You used the Golden Vote in the round before. Skip one round, then you can use it again.'
     case 'RoundNotReady': return 'That round is not ready, or another keeper already processed it. Refresh the data.'
     case 'FaucetCooldownActive': {
       const at = new Date(Number(revert.args[0]) * 1000)

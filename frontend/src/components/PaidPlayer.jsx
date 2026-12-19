@@ -28,7 +28,7 @@ export function PaidPlayer({ track, src, onDone, favorite }) {
     else audio.pause()
   }
 
-  return <PlayerBar mode="ondemand" title={track.title} subtitle={`${track.artist || 'Unknown artist'} · Paid listen, plays once`}
+  return <PlayerBar mode="ondemand" title={track.title} subtitle={`${track.artist || 'Unknown artist'} · Paid Listen`}
     playing={playing} onToggle={toggle} toggleLabel={playing ? 'Pause' : 'Play'}
     progress={progress.current} duration={progress.duration} favorite={favorite}
     hint={needsGesture ? 'Your listen is paid. Press play to start it.' : ''} error={error}
