@@ -78,10 +78,20 @@ export function historyTotals(rows) {
   return { paid, received, net: received - paid, gas: [...gas.values()].reduce((sum, value) => sum + value, 0n) }
 }
 
-export function historyDescription(row) {
+/** A row's headline; `titleOf(songId)` names the song (it falls back to "Song #id" while titles load). */
+export function historyDescription(row, titleOf = id => `Song #${id}`) {
   const kind = { faucet: 'Faucet claim', registration: 'Song registration', listen: row.paid > 0n ? 'Individual listen' : 'Listening income',
     vote: row.roomId ? 'Local votes' : row.delegate ? 'Delegated votes paid from your wallet' : 'Global votes',
     creator: 'Selected-song income', refund: 'Vote refund', room_fee: row.paid > 0n ? 'Room creation' : 'Platform room fee income',
     approval: 'JUKE spending approval', transfer: 'Token transfer' }[row.kind] || 'JUKE activity'
-  return `${kind}${row.songId ? ` · song #${row.songId}` : ''}${row.roomId ? ` · room #${row.roomId}` : ''}${row.session ? ` · session #${row.session}` : ''}${row.round ? ` · round #${row.round}` : ''}${row.quantity ? ` · ${row.quantity} votes` : ''}`
+  const quantity = row.quantity ? ` · ${row.quantity} ${row.quantity === 1 ? 'vote' : 'votes'}` : ''
+  return `${kind}${row.songId ? ` · ${titleOf(row.songId)}` : ''}${row.roomId ? ` · room #${row.roomId}` : ''}${row.session ? ` · session #${row.session}` : ''}${row.round ? ` · round #${row.round}` : ''}${quantity}`
+}
+
+/** An 18-decimal amount for people: no trailing ".0", thousands separated, at most `maxDecimals` decimals. */
+export function readableAmount(value, maxDecimals = 6) {
+  const amount = BigInt(value), negative = amount < 0n, absolute = negative ? -amount : amount
+  const whole = absolute / 10n ** 18n, fraction = (absolute % 10n ** 18n).toString().padStart(18, '0').slice(0, maxDecimals).replace(/0+$/, '')
+  if (absolute > 0n && whole === 0n && !fraction) return `${negative ? '-' : ''}< 0.${'0'.repeat(maxDecimals - 1)}1`
+  return `${negative ? '-' : ''}${whole.toLocaleString('en-US')}${fraction ? `.${fraction}` : ''}`
 }

@@ -1,11 +1,13 @@
 import { hexlify, randomBytes, formatUnits } from 'ethers'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/auth-context.js'
 import { AppShell } from '../components/AppShell.jsx'
-import { dashboardSection } from '../music/navigation.js'
+import { dashboardSection, routeSection, sectionLocation } from '../music/navigation.js'
 import { GlobalPlayer } from '../components/GlobalPlayer.jsx'
 import { LiveStream } from '../components/LiveStream.jsx'
+import { LocalJukebox } from '../components/LocalJukebox.jsx'
+import { TransactionHistory } from '../components/TransactionHistory.jsx'
 import { PaidPlayer } from '../components/PaidPlayer.jsx'
 import { PlaylistsView } from '../components/PlaylistsView.jsx'
 import { RemoteUploadForm } from '../components/RemoteUploadForm.jsx'
@@ -31,10 +33,16 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const { user, authedRequest } = useAuth()
   const wallet = useWallet()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = dashboardSection(searchParams.get('tab'), Boolean(sharedPlaylist))
-  const setTab = useCallback(value => setSearchParams(current => {
-    const next = new URLSearchParams(current); next.set('tab', value); return next
-  }), [setSearchParams])
+  const location = useLocation(), navigate = useNavigate()
+  // /local… and /transactions render this same page, so the bottom player keeps playing across sections.
+  const tab = routeSection(location.pathname) || dashboardSection(searchParams.get('tab'), Boolean(sharedPlaylist))
+  const setTab = useCallback(value => {
+    if (sharedPlaylist && !routeSection(sectionLocation(value))) setSearchParams(current => {
+      const next = new URLSearchParams(current); next.set('tab', value); return next
+    })
+    else navigate(sectionLocation(value))
+  }, [sharedPlaylist, setSearchParams, navigate])
+  const [roomPlayer, setRoomPlayer] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [representedOwner, setRepresentedOwner] = useState('')
   const [songs, setSongs] = useState([])
@@ -244,11 +252,15 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const liveSong = librarySong(snapshot?.current?.song.id)
   const tabs = [...(sharedPlaylist ? ['shared'] : []), 'live', 'library', 'playlists', 'upload']
   const toastItems = [...(busy && step ? [{ id: 'step', type: 'progress', text: step }] : []), ...toasts]
+  // One player for both stations: a playing local room while it is open, the global radio everywhere else.
+  const room = tab === 'local' ? roomPlayer : null
+  const station = room ? room.broadcast : snapshot
 
-  return <AppShell section={tab} tabs={tabs} onSectionChange={setTab} onAir={Boolean(snapshot?.current)} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+  return <AppShell section={tab} tabs={tabs} onSectionChange={setTab} onAir={Boolean(station?.current)} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
     footer={<>{personal
       ? <PaidPlayer key={personal.src} track={personal.track} src={personal.src} onDone={() => setPersonal(null)} favorite={favoriteAction(personal.track)} />
-      : <GlobalPlayer broadcast={snapshot} refresh={refreshLive} favorite={liveSong ? favoriteAction(liveSong) : null} />}
+      : <GlobalPlayer broadcast={station} refresh={room ? room.refresh : refreshLive} label={room ? room.label : ''}
+        favorite={!room && liveSong ? favoriteAction(liveSong) : null} />}
       <Toasts items={toastItems} dismiss={dismiss} /></>}>
       {liveError && <p className="alert-strip error" role="alert">Blockchain updates paused: {liveError}</p>}
       {!canPay && <div className="alert-strip">
@@ -323,6 +335,10 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
       {tab === 'mine' && <YourMusic snapshot={snapshot} now={chainNow} address={user.wallet_address} onUpload={() => setTab('upload')} />}
 
       {tab === 'history' && <RoundHistory snapshot={snapshot} account={user.wallet_address} nameOf={nameOf} />}
+
+      {tab === 'local' && <LocalJukebox onBroadcast={setRoomPlayer} />}
+
+      {tab === 'transactions' && <TransactionHistory titleOf={titleOf} />}
 
       {tab === 'profile' && <section className="page">
         <div className="card profile-card">

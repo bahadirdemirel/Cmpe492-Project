@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from music.models import Playlist
+from music.models import LocalRoom, Playlist
 
 User = get_user_model()
 WALLET = '0x' + 'ab' * 20
@@ -46,6 +46,20 @@ class AdminPanelTests(TestCase):
         self.assertEqual((data['users'], data['demo_users'], data['linked_wallets'], data['new_today']), (2, 1, 1, 2))
         self.assertEqual((data['playlists'], data['public_playlists']), (1, 1))
         self.assertEqual(data['names'], {WALLET: 'listener'})
+
+    def test_stats_name_the_local_jukebox_and_its_paid_rooms(self):
+        local = '0x' + 'CD' * 20
+        scope = {'chain_id': 31337, 'contract_address': local.lower(), 'chain_epoch': 1}
+        LocalRoom.objects.create(owner=self.member, title='Friday Mix', onchain_id=3, **scope)
+        LocalRoom.objects.create(owner=self.member, title='Never paid', **scope)
+        LocalRoom.objects.create(owner=self.member, title='Other deployment', onchain_id=4, **{**scope, 'contract_address': '0x' + '11' * 20})
+        self.client.force_authenticate(self.admin)
+        with override_settings(LOCAL_JUKEBOX_ADDRESS=local):
+            data = self.client.get(reverse('admin-stats')).data
+        self.assertEqual((data['local_jukebox'], data['room_names']), (local.lower(), {'3': 'Friday Mix'}))
+        with override_settings(LOCAL_JUKEBOX_ADDRESS=''):
+            data = self.client.get(reverse('admin-stats')).data
+        self.assertEqual((data['local_jukebox'], data['room_names']), (None, {}))
 
     @override_settings(DEMO_BOTS_FLAG='')
     def test_demo_switch_is_unavailable_without_demo(self):

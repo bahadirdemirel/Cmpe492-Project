@@ -3,11 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { formatUnits } from 'ethers'
 import { useAuth } from '../auth/auth-context.js'
 import { useWallet, describeError } from '../web3/wallet-context.js'
-import { AppShell } from '../components/AppShell.jsx'
-import { GlobalPlayer } from '../components/GlobalPlayer.jsx'
-import { LocalRoomBroadcast } from '../components/LocalRoomBroadcast.jsx'
-import { LocalRoomEditor } from '../components/LocalRoomEditor.jsx'
-import { RoomMembers } from '../components/RoomMembers.jsx'
+import { LocalRoomBroadcast } from './LocalRoomBroadcast.jsx'
+import { LocalRoomEditor } from './LocalRoomEditor.jsx'
+import { RoomMembers } from './RoomMembers.jsx'
 import { parseInvite } from '../music/local-rooms.js'
 import { confirmLocalAction, localAllowance, localErrorName, parseLocalAction, readLocalRound, readLocalSnapshot, roomForDraft } from '../web3/local-jukebox.js'
 
@@ -19,7 +17,11 @@ function messageFor(error) {
     InvalidConfiguration: 'Check the room playlist and rules.' })[localErrorName(error)] || describeError(error)
 }
 
-export default function LocalJukeboxPage() {
+/**
+ * The Local jukebox section of the dashboard. It lives inside the dashboard so the bottom player is never torn down:
+ * `onBroadcast` hands the dashboard a room's broadcast while that room plays, and null otherwise (the global radio).
+ */
+export function LocalJukebox({ onBroadcast }) {
   const { user, authedRequest } = useAuth()
   const route = useParams()
   const [config, setConfig] = useState(null), [error, setError] = useState('')
@@ -28,12 +30,12 @@ export default function LocalJukeboxPage() {
     authedRequest('/local/config/').then(value => { if (active) setConfig(value) }).catch(error => { if (active) setError(error.message) })
     return () => { active = false }
   }, [authedRequest])
-  if (!config) return <AppShell section="local"><section className="page"><h1>Local jukebox</h1>
-    {error ? <p className="field-error" role="alert">{error}</p> : <p className="card-help" role="status">Loading rooms…</p>}</section></AppShell>
-  return <LocalWorkspace key={`${user.id}:${config.contract_address}:${config.chain_epoch}:${route.roomId || route.invite || 'list'}`} config={config} />
+  if (!config) return <section className="page"><h1>Local jukebox</h1>
+    {error ? <p className="field-error" role="alert">{error}</p> : <p className="card-help" role="status">Loading rooms…</p>}</section>
+  return <LocalWorkspace key={`${user.id}:${config.contract_address}:${config.chain_epoch}:${route.roomId || route.invite || 'list'}`} config={config} onBroadcast={onBroadcast} />
 }
 
-function LocalWorkspace({ config }) {
+function LocalWorkspace({ config, onBroadcast }) {
   const { user, authedRequest } = useAuth(), wallet = useWallet(), navigate = useNavigate()
   const location = useLocation()
   const { roomId, invite } = useParams()
@@ -148,6 +150,13 @@ function LocalWorkspace({ config }) {
   const validQuantity = Number.isInteger(votes) && votes >= 1 && votes <= 1000
   const songTitle = id => library.find(song => song.onchain_id === id)?.title || `Song #${id}`
   const codeLink = code => `${window.location.origin}/local/join/${code}`
+  // A playing room takes over the bottom player; anywhere else the global radio keeps playing.
+  const roomLabel = visibleRoom ? `LOCAL JUKEBOX · ${visibleRoom.title}` : ''
+  const roomBroadcast = running && snapshot?.current ? snapshot : null
+  useEffect(() => {
+    onBroadcast(roomBroadcast ? { broadcast: roomBroadcast, refresh: refreshRoom, label: roomLabel } : null)
+  }, [onBroadcast, roomBroadcast, refreshRoom, roomLabel])
+  useEffect(() => () => onBroadcast(null), [onBroadcast])
   function voteAction(id) {
     const blocked = snapshot.blocked.includes(id)
     return { label: blocked ? 'Vote later' : `Vote +${quantity || 1}`, muted: blocked,
@@ -159,8 +168,7 @@ function LocalWorkspace({ config }) {
         await transact('vote', [visibleRoom.onchain_id, snapshot.session, snapshot.voting.id, id, votes])
       }) }
   }
-  return <AppShell section="local" onAir={Boolean(running && snapshot?.current)} mainClassName="local-workspace"
-    footer={visibleRoom && <GlobalPlayer broadcast={snapshot} refresh={refreshRoom} label={`LOCAL JUKEBOX · ${visibleRoom.title}`} />}>
+  return <div className="local-workspace">
       {error && <p className="field-error" role="alert">{error}</p>}{notice && <p className="field-success" role="status">{notice}</p>}
       {pending && <article className="panel"><h2>Saved room transaction</h2><p>{pending.method} · {pending.hash || 'Awaiting wallet confirmation'}</p>
         <button className="button accent" disabled={busy} onClick={() => run(() => finish(pendingRef.current))}>Check / continue saved action</button>
@@ -235,5 +243,5 @@ function LocalWorkspace({ config }) {
           })}>Process room payments / refunds</button>}
         </section>}
       </>}
-  </AppShell>
+  </div>
 }

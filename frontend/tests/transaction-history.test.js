@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Interface, ZeroAddress } from 'ethers'
 import { JUKECOIN_ABI } from '../src/web3/config.js'
 import { LOCAL_ABI } from '../src/web3/local-jukebox.js'
-import { receiptActivity, historyTotals, transactionWindow } from '../src/music/transaction-history.js'
+import { receiptActivity, historyDescription, historyTotals, readableAmount, transactionWindow } from '../src/music/transaction-history.js'
 const owner = '0x' + '11'.repeat(20), delegate = '0x' + '22'.repeat(20), token = '0x' + '33'.repeat(20)
 const local = '0x' + '44'.repeat(20), treasury = '0x' + '55'.repeat(20)
 const tokenInterface = new Interface([...JUKECOIN_ABI, 'event Transfer(address indexed from,address indexed to,uint256 value)', 'event Approval(address indexed owner,address indexed spender,uint256 value)'])
@@ -40,6 +40,18 @@ test('local creation and refunds use the actual treasury and preserve session id
   const rows = receiptActivity(receipt(logs), options)
   assert.deepEqual(rows.map(row => row.kind), ['room_fee', 'refund'])
   assert.equal(rows[1].session, 2); assert.equal(rows[1].received, 3n)
+})
+test('amounts read like money and descriptions name songs with correct plurals', () => {
+  const unit = 10n ** 18n
+  assert.equal(readableAmount(0n), '0')
+  assert.equal(readableAmount(1000n * unit), '1,000')
+  assert.equal(readableAmount(unit / 1000n), '0.001')
+  assert.equal(readableAmount(469880096985953n), '0.000469')
+  assert.equal(readableAmount(5n), '< 0.000001')
+  assert.equal(readableAmount(-21n * unit / 1000n), '-0.021')
+  const title = id => ({ 7: 'JukeBoxDemo7' })[id]
+  assert.equal(historyDescription({ kind: 'vote', paid: 1n, songId: 7, round: 2, quantity: 1 }, title), 'Global votes · JukeBoxDemo7 · round #2 · 1 vote')
+  assert.equal(historyDescription({ kind: 'vote', paid: 1n, songId: 9, quantity: 3 }), 'Global votes · Song #9 · 3 votes')
 })
 test('history pagination never skips transactions sharing a block and deduplicates self-transfer logs', () => {
   const logs = Array.from({ length: 30 }, (_, index) => ({ blockNumber: 100, transactionIndex: index, transactionHash: 'tx' + index, index: 0 }))

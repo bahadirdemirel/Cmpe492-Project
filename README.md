@@ -113,6 +113,10 @@ The panel is read-only and updates every few seconds:
 - **Live transactions:** every JUKE movement on the contract with its type,
   from and to (username and address), amount, song, round and transaction hash.
   Filter by type, or pause the table while reading.
+- **Local jukebox rooms:** a Local Rooms tile (rooms, room fees, room votes) and
+  their own transaction types (Room fee to the platform treasury, Room vote,
+  Room payout, Room refund) with the room's name. They are kept out of the
+  global numbers, charts and round results.
 - **Charts:** votes and paid listens per round, top songs by votes and top
   uploaders by JUKE earned.
 - **Past round results, rotation line and system health** (keeper and payment
