@@ -18,6 +18,14 @@ from .models import User, WalletChallenge, ethereum_address_validator
 from .views import token_response
 
 
+class WalletNamesView(APIView):
+    """Usernames of wallet-linked accounts, so signed-in users see names instead of addresses."""
+
+    def get(self, request):
+        linked = User.objects.filter(wallet_address__isnull=False).values_list('wallet_address', 'username')
+        return Response(dict(linked))
+
+
 class WalletChallengeView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]

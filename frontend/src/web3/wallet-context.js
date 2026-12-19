@@ -42,8 +42,10 @@ export function describeError(err) {
   const revert = findRevert(err)
   switch (revert?.name) {
     case 'VotingClosed': return 'That voting window has closed. Refresh and vote in the next round.'
+    case 'SongUnavailable': return 'This song plays in the round right before, so it cannot play again straight away. Vote for it in a later round.'
     case 'CapacityReached': return 'This voting round reached its candidate or voter limit.'
-    case 'InvalidSong': return 'This song cannot enter that slot. Check its duration and deployment.'
+    case 'InvalidSong': return 'This song is not on this deployment. Refresh the library.'
+    case 'InvalidMetadata': return 'Check the song: it needs a public https:// audio link, a title, and a length between 15 seconds and 5 minutes.'
     case 'InvalidListen': return 'This listen was already paid. Check the saved transaction.'
     case 'InvalidDelegation': return 'The voting mandate is missing, expired or belongs to another delegate. Check the owner and expiry.'
     case 'DelegationLimitExceeded': return 'This purchase exceeds the owner’s remaining delegated votes for this round.'

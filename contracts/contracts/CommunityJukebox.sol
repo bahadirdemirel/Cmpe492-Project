@@ -3,38 +3,62 @@ pragma solidity ^0.8.28;
 
 import {JukeCoin} from "./JukeCoin.sol";
 
-/// @notice Wallet-paid music registry, paid listening and deterministic voting.
-/// No deposit account exists. Only unsettled votes are held in round escrow.
+/// @notice Wallet-paid music registry with paid listening and three-song voting rounds.
+///
+/// Every round plays exactly SONGS_PER_ROUND tracks, so its length is the sum of their durations.
+/// While round N plays, paid votes choose the tracks of round N+1. Voting closes VOTING_CUTOFF_MS
+/// before round N ends; in that break the next round is fixed. The most-voted tracks win (ties keep
+/// the first paid vote's order) and free places are filled from the rotation line. Played tracks move
+/// to the end of the line, new uploads join the end, and a track never plays in two rounds in a row.
+///
+/// No deposit account exists: votes stay in escrow only until their round is settled, then go to the
+/// uploader (selected track) or back to the voter (track not selected).
 contract CommunityJukebox is JukeCoin {
     uint256 public constant UPLOAD_PRICE = 10 ** 16;
     uint256 public constant VOTE_PRICE = 10 ** 15;
+    uint256 public constant SONGS_PER_ROUND = 3;
+    /// @notice One round playing plus one round being chosen.
+    uint256 public constant MIN_LIBRARY = 2 * SONGS_PER_ROUND;
+    uint32 public constant MIN_DURATION_MS = 15_000;
+    uint32 public constant MAX_DURATION_MS = 300_000;
+    uint256 public constant VOTING_CUTOFF_MS = 15_000;
     uint256 public constant MAX_CANDIDATES = 24;
     uint256 public constant MAX_VOTERS_PER_SONG = 64;
-    uint256 public immutable windowSeconds;
+    /// @notice Local-network audio links (http://localhost) are accepted only on this chain.
+    uint256 public constant LOCAL_CHAIN_ID = 31337;
+
     uint256 public immutable epoch;
     uint256 public songCount;
+    /// @notice Highest round whose tracks are fixed; 0 until the broadcast starts.
     uint256 public lastFinalizedRound;
     uint256 public nextPayoutRound = 1;
+    uint256 public lineHead;
+    uint256 public lineTail;
 
     struct SongInfo { string url; string title; string artist; uint32 durationMs; address uploader; }
     struct RoundInfo {
         uint256[] candidates;
         uint256[] selected;
+        uint256 votedCount;
+        uint256 startMs;
+        uint256 endMs;
         bool finalized;
         bool payoutsComplete;
         uint256 payoutCandidate;
         uint256 payoutVoter;
-        uint256 usedDurationMs;
     }
+    struct Delegation { address delegate; uint256 votesPerRound; uint256 expiresAfterRound; }
+
     mapping(uint256 => SongInfo) private songs;
     mapping(uint256 => RoundInfo) private rounds;
+    mapping(uint256 => uint256) private lineNext;
+    mapping(uint256 => uint256) private linePrev;
     mapping(uint256 => mapping(uint256 => uint256)) public voteCount;
     mapping(uint256 => mapping(uint256 => mapping(address => uint256))) public voteQuantity;
     mapping(uint256 => mapping(uint256 => address[])) private voters;
     mapping(uint256 => mapping(uint256 => bool)) public isSelected;
     mapping(uint256 => mapping(uint256 => mapping(address => bool))) public refunded;
     mapping(address => mapping(bytes32 => bool)) public usedListenIds;
-    struct Delegation { address delegate; uint256 votesPerRound; uint256 expiresAfterRound; }
     mapping(address => Delegation) public votingDelegations;
     mapping(uint256 => mapping(address => uint256)) public delegatedSpent;
     mapping(uint256 => mapping(uint256 => uint256)) public delegatedVoteCount;
@@ -47,15 +71,17 @@ contract CommunityJukebox is JukeCoin {
     event SunoSongRegistered(uint256 indexed songId, address indexed uploader, string sourceUrl);
     event ListenPaid(address indexed listener, uint256 indexed songId, bytes32 indexed listenId, address uploader, uint256 amount);
     event VotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, uint256 quantity, uint256 amount);
-    event RoundFinalized(uint256 indexed roundId, uint256[] selected, uint256 usedDurationMs);
+    event BroadcastStarted(uint256 startMs);
+    event RoundFinalized(uint256 indexed roundId, uint256[] selected, uint256 votedCount, uint256 startMs, uint256 endMs);
     event VoteRefunded(uint256 indexed roundId, uint256 indexed songId, address indexed voter, uint256 amount);
     event CreatorPaid(uint256 indexed roundId, uint256 indexed songId, address indexed uploader, uint256 amount);
     event VotingDelegateSet(address indexed owner, address indexed delegate, uint256 votesPerRound, uint256 expiresAfterRound);
     event DelegatedVotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address delegate, uint256 quantity, uint256 amount);
+
     error InvalidSong();
     error InvalidMetadata();
-    error InvalidWindow();
     error VotingClosed();
+    error SongUnavailable();
     error InvalidVoteQuantity();
     error CapacityReached();
     error RoundNotReady();
@@ -63,11 +89,11 @@ contract CommunityJukebox is JukeCoin {
     error InvalidDelegation();
     error DelegationLimitExceeded();
 
-    constructor(uint256 intervalSeconds) {
-        if (intervalSeconds < 30 || intervalSeconds > 1 days) revert InvalidWindow();
-        windowSeconds = intervalSeconds;
+    constructor() {
         epoch = block.timestamp;
     }
+
+    // ---------------------------------------------------------------- registry
 
     function registerSong(string calldata url, string calldata title, string calldata artist, uint32 durationMs) external returns (uint256 id) {
         return registerAudioSong(url, title, artist, durationMs);
@@ -80,8 +106,7 @@ contract CommunityJukebox is JukeCoin {
     function registerSunoSong(string calldata sourceUrl, string calldata audioUrl, string calldata title, string calldata artist, uint32 durationMs) external returns (uint256 id) {
         bytes memory prefix = bytes("https://suno.com/song/");
         bytes calldata source = bytes(sourceUrl);
-        if (source.length != prefix.length + 36) revert InvalidMetadata();
-        for (uint256 i; i < prefix.length; ++i) if (source[i] != prefix[i]) revert InvalidMetadata();
+        if (source.length != prefix.length + 36 || !startsWith(source, prefix)) revert InvalidMetadata();
         for (uint256 i; i < 36; ++i) {
             bytes1 character = source[prefix.length + i];
             if (i == 8 || i == 13 || i == 18 || i == 23) {
@@ -94,16 +119,32 @@ contract CommunityJukebox is JukeCoin {
     }
 
     function registerAudioSong(string calldata url, string calldata title, string calldata artist, uint32 durationMs) private returns (uint256 id) {
-        bytes calldata link = bytes(url);
-        if (link.length < 9 || link.length > 2048 || bytes(title).length == 0 || bytes(title).length > 200
-            || bytes(artist).length > 200 || durationMs < 500 || durationMs > 3_600_000
-            || link[0] != 'h' || link[1] != 't' || link[2] != 't' || link[3] != 'p'
-            || link[4] != 's' || link[5] != ':' || link[6] != '/' || link[7] != '/') revert InvalidMetadata();
+        if (!validAudioUrl(bytes(url)) || bytes(title).length == 0 || bytes(title).length > 200 || bytes(artist).length > 200
+            || durationMs < MIN_DURATION_MS || durationMs > MAX_DURATION_MS) revert InvalidMetadata();
         _burn(msg.sender, UPLOAD_PRICE);
         id = ++songCount;
         songs[id] = SongInfo(url, title, artist, durationMs, msg.sender);
         registeredAt[id] = block.timestamp;
+        appendToLine(id);
         emit SongRegistered(id, msg.sender);
+    }
+
+    /// @dev Public HTTPS everywhere; plain local links only on the local development chain.
+    function validAudioUrl(bytes calldata link) private view returns (bool) {
+        if (link.length < 9 || link.length > 2048) return false;
+        if (startsWith(link, bytes("https://"))) return true;
+        if (block.chainid != LOCAL_CHAIN_ID) return false;
+        if (!startsWith(link, bytes("http://localhost:")) && !startsWith(link, bytes("http://localhost/"))
+            && !startsWith(link, bytes("http://127.0.0.1:")) && !startsWith(link, bytes("http://127.0.0.1/"))) return false;
+        // "http://localhost:@other.host" would point elsewhere: reject any user-info marker.
+        for (uint256 i; i < link.length; ++i) if (link[i] == '@') return false;
+        return true;
+    }
+
+    function startsWith(bytes calldata value, bytes memory prefix) private pure returns (bool) {
+        if (value.length < prefix.length) return false;
+        for (uint256 i; i < prefix.length; ++i) if (value[i] != prefix[i]) return false;
+        return true;
     }
 
     function getSong(uint256 id) external view returns (SongInfo memory) {
@@ -111,20 +152,152 @@ contract CommunityJukebox is JukeCoin {
         return songs[id];
     }
 
+    // ---------------------------------------------------------------- rotation line
+
+    function appendToLine(uint256 id) private {
+        linePrev[id] = lineTail;
+        lineNext[id] = 0;
+        if (lineTail == 0) lineHead = id; else lineNext[lineTail] = id;
+        lineTail = id;
+    }
+
+    function moveToLineEnd(uint256 id) private {
+        if (id == lineTail) return;
+        uint256 previous = linePrev[id];
+        uint256 following = lineNext[id];
+        if (previous == 0) lineHead = following; else lineNext[previous] = following;
+        linePrev[following] = previous;
+        appendToLine(id);
+    }
+
+    /// @notice The rotation line from its front, at most `max` entries.
+    function getLine(uint256 max) external view returns (uint256[] memory ids) {
+        uint256 count = max < songCount ? max : songCount;
+        ids = new uint256[](count);
+        uint256 id = lineHead;
+        for (uint256 i; i < count; ++i) { ids[i] = id; id = lineNext[id]; }
+    }
+
+    // ---------------------------------------------------------------- listening
+
     /// @notice Every individual listen pays the uploader directly from the listener wallet.
     function listen(uint256 songId, bytes32 listenId) external {
         if (songId == 0 || songId > songCount) revert InvalidSong();
         if (listenId == bytes32(0) || usedListenIds[msg.sender][listenId]) revert InvalidListen();
+        finalizeDueRounds(2);
         usedListenIds[msg.sender][listenId] = true;
         _transfer(msg.sender, songs[songId].uploader, PLAY_PRICE);
         ++paidListenCount[currentVotingRound()][songId];
         emit ListenPaid(msg.sender, songId, listenId, songs[songId].uploader, PLAY_PRICE);
     }
 
-    /// @notice While slot N plays, votes buy places in slot N+1.
-    function currentVotingRound() public view returns (uint256) {
-        return (block.timestamp - epoch) / windowSeconds + 1;
+    // ---------------------------------------------------------------- rounds
+
+    /// @notice Round 1 plays the first tracks of the line; anyone can start once the library is large enough.
+    function startBroadcast() external {
+        if (lastFinalizedRound != 0 || songCount < MIN_LIBRARY) revert RoundNotReady();
+        RoundInfo storage round = rounds[1];
+        schedule(1, round, fillFromLine(new uint256[](0), new uint256[](0)), 0, block.timestamp * 1000);
+        round.payoutsComplete = true;
+        advancePayoutPointer();
+        emit BroadcastStarted(round.startMs);
     }
+
+    /// @notice The round that votes currently buy places in (0 before the broadcast starts).
+    function currentVotingRound() public view returns (uint256) {
+        return lastFinalizedRound == 0 ? 0 : lastFinalizedRound + 1;
+    }
+
+    /// @notice Voting for the next round closes this long before the last fixed round ends.
+    function votingClosesAt() public view returns (uint256) {
+        return lastFinalizedRound == 0 ? 0 : rounds[lastFinalizedRound].endMs - VOTING_CUTOFF_MS;
+    }
+
+    function canFinalize() public view returns (bool) {
+        return lastFinalizedRound != 0 && block.timestamp * 1000 >= votingClosesAt();
+    }
+
+    /// @notice Anyone can fix the next round once its voting has closed.
+    function finalizeRound(uint256 roundId) external {
+        if (roundId != lastFinalizedRound + 1 || !canFinalize()) revert RoundNotReady();
+        finalizeNext();
+    }
+
+    /// @notice Fixes every round whose voting has closed (bounded), e.g. after a late keeper.
+    function advance() external {
+        if (!canFinalize()) revert RoundNotReady();
+        finalizeDueRounds(8);
+    }
+
+    function finalizeDueRounds(uint256 maxRounds) private {
+        for (uint256 i; i < maxRounds && canFinalize(); ++i) finalizeNext();
+    }
+
+    function finalizeNext() private {
+        uint256 roundId = lastFinalizedRound + 1;
+        (uint256[] memory chosen, uint256 voted) = selection(roundId);
+        RoundInfo storage round = rounds[roundId];
+        // A late finalization keeps the schedule continuous: the round starts when the previous one ended.
+        schedule(roundId, round, chosen, voted, rounds[roundId - 1].endMs);
+        if (round.candidates.length == 0) round.payoutsComplete = true;
+        advancePayoutPointer();
+    }
+
+    function schedule(uint256 roundId, RoundInfo storage round, uint256[] memory chosen, uint256 voted, uint256 startMs) private {
+        uint256 total;
+        for (uint256 i; i < chosen.length; ++i) {
+            uint256 id = chosen[i];
+            round.selected.push(id);
+            isSelected[roundId][id] = true;
+            lastSelectedRound[id] = roundId;
+            total += songs[id].durationMs;
+            moveToLineEnd(id);
+        }
+        round.votedCount = voted;
+        round.startMs = startMs;
+        round.endMs = startMs + total;
+        round.finalized = true;
+        lastFinalizedRound = roundId;
+        emit RoundFinalized(roundId, round.selected, voted, startMs, round.endMs);
+    }
+
+    /// @dev Most-voted candidates first (stable: ties keep the first paid vote's order), then the line.
+    function selection(uint256 roundId) private view returns (uint256[] memory chosen, uint256 voted) {
+        uint256[] memory ordered = rounds[roundId].candidates;
+        for (uint256 i = 1; i < ordered.length; ++i) {
+            uint256 key = ordered[i];
+            uint256 j = i;
+            while (j > 0 && voteCount[roundId][ordered[j - 1]] < voteCount[roundId][key]) {
+                ordered[j] = ordered[j - 1];
+                --j;
+            }
+            ordered[j] = key;
+        }
+        voted = ordered.length < SONGS_PER_ROUND ? ordered.length : SONGS_PER_ROUND;
+        uint256[] memory top = new uint256[](voted);
+        for (uint256 i; i < voted; ++i) top[i] = ordered[i];
+        chosen = fillFromLine(top, rounds[roundId - 1].selected);
+    }
+
+    /// @dev Keeps `first`, then adds line tracks that are neither excluded nor already chosen.
+    function fillFromLine(uint256[] memory first, uint256[] memory excluded) private view returns (uint256[] memory result) {
+        uint256[] memory picked = new uint256[](SONGS_PER_ROUND);
+        uint256 count;
+        for (; count < first.length; ++count) picked[count] = first[count];
+        for (uint256 id = lineHead; id != 0 && count < SONGS_PER_ROUND; id = lineNext[id]) {
+            if (contains(excluded, excluded.length, id) || contains(picked, count, id)) continue;
+            picked[count++] = id;
+        }
+        result = new uint256[](count);
+        for (uint256 i; i < count; ++i) result[i] = picked[i];
+    }
+
+    function contains(uint256[] memory list, uint256 length, uint256 id) private pure returns (bool) {
+        for (uint256 i; i < length; ++i) if (list[i] == id) return true;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- voting
 
     function vote(uint256 roundId, uint256 songId, uint256 quantity) external {
         purchaseVotes(msg.sender, roundId, songId, quantity, false);
@@ -158,7 +331,7 @@ contract CommunityJukebox is JukeCoin {
     }
 
     function voteFor(address owner, uint256 roundId, uint256 songId, uint256 quantity) external {
-        if (roundId != currentVotingRound()) revert VotingClosed();
+        if (roundId == 0 || roundId != currentVotingRound()) revert VotingClosed();
         Delegation storage mandate = votingDelegations[owner];
         if (mandate.delegate != msg.sender || roundId > mandate.expiresAfterRound) revert InvalidDelegation();
         if (quantity == 0 || quantity > 1000) revert InvalidVoteQuantity();
@@ -169,8 +342,10 @@ contract CommunityJukebox is JukeCoin {
     }
 
     function purchaseVotes(address payer, uint256 roundId, uint256 songId, uint256 quantity, bool delegated) private {
-        if (roundId != currentVotingRound()) revert VotingClosed();
-        if (songId == 0 || songId > songCount || songs[songId].durationMs > windowSeconds * 1000) revert InvalidSong();
+        if (roundId == 0 || roundId != currentVotingRound() || block.timestamp * 1000 >= votingClosesAt()) revert VotingClosed();
+        if (songId == 0 || songId > songCount) revert InvalidSong();
+        // The round right before this one already plays it: no track plays twice in a row.
+        if (isSelected[roundId - 1][songId]) revert SongUnavailable();
         if (quantity == 0 || quantity > 1000) revert InvalidVoteQuantity();
         RoundInfo storage round = rounds[roundId];
         if (voteCount[roundId][songId] == 0) {
@@ -189,69 +364,9 @@ contract CommunityJukebox is JukeCoin {
         emit VotesPurchased(roundId, songId, payer, quantity, cost);
     }
 
-    /// @notice Bounded chart reads; votes include direct and delegated votes exactly once.
-    function getSongStats(uint256 roundId, uint256[] calldata ids) external view returns (
-        uint256[] memory votes, uint256[] memory delegated, uint256[] memory listens,
-        uint256[] memory registrations, uint256[] memory lastSelected
-    ) {
-        if (ids.length > 100) revert CapacityReached();
-        votes = new uint256[](ids.length); delegated = new uint256[](ids.length);
-        listens = new uint256[](ids.length); registrations = new uint256[](ids.length); lastSelected = new uint256[](ids.length);
-        for (uint256 i; i < ids.length; ++i) {
-            uint256 id = ids[i];
-            if (id == 0 || id > songCount) revert InvalidSong();
-            votes[i] = voteCount[roundId][id]; delegated[i] = delegatedVoteCount[roundId][id];
-            listens[i] = paidListenCount[roundId][id]; registrations[i] = registeredAt[id]; lastSelected[i] = lastSelectedRound[id];
-        }
-    }
+    // ---------------------------------------------------------------- settlement
 
-    function getRound(uint256 roundId) external view returns (
-        uint256[] memory candidates, uint256[] memory counts, uint256[] memory selected,
-        bool finalized, bool payoutsComplete, uint256 deadline, uint256 usedDurationMs
-    ) {
-        RoundInfo storage round = rounds[roundId];
-        candidates = round.candidates;
-        counts = new uint256[](candidates.length);
-        for (uint256 i; i < candidates.length; ++i) counts[i] = voteCount[roundId][candidates[i]];
-        return (candidates, counts, round.selected, round.finalized, round.payoutsComplete,
-                epoch + roundId * windowSeconds, round.usedDurationMs);
-    }
-
-    /// @notice Anyone can finalize. Sorting and the time budget are enforced on-chain.
-    function finalizeRound(uint256 roundId) external {
-        if (roundId != lastFinalizedRound + 1 || block.timestamp < epoch + roundId * windowSeconds) revert RoundNotReady();
-        RoundInfo storage round = rounds[roundId];
-        uint256[] memory ordered = round.candidates;
-        // Stable insertion sort: ties preserve the first paid vote's order.
-        for (uint256 i = 1; i < ordered.length; ++i) {
-            uint256 key = ordered[i];
-            uint256 j = i;
-            while (j > 0 && voteCount[roundId][ordered[j - 1]] < voteCount[roundId][key]) {
-                ordered[j] = ordered[j - 1];
-                --j;
-            }
-            ordered[j] = key;
-        }
-        uint256 budget = windowSeconds * 1000;
-        for (uint256 i; i < ordered.length; ++i) {
-            uint256 id = ordered[i];
-            uint256 duration = songs[id].durationMs;
-            if (round.usedDurationMs + duration <= budget) {
-                round.selected.push(id);
-                isSelected[roundId][id] = true;
-                round.usedDurationMs += duration;
-                lastSelectedRound[id] = roundId;
-            }
-        }
-        round.finalized = true;
-        if (round.candidates.length == 0) round.payoutsComplete = true;
-        lastFinalizedRound = roundId;
-        advancePayoutPointer();
-        emit RoundFinalized(roundId, round.selected, round.usedDurationMs);
-    }
-
-    /// @notice Bounded permissionless batches automatically return rejected votes to wallets.
-    /// No user deposit balance or server-held money exists. Multiple callers are safe.
+    /// @notice Bounded permissionless batches: selected tracks pay their uploader, others refund voters.
     function processPayouts(uint256 roundId, uint256 maxTransfers) external {
         RoundInfo storage round = rounds[roundId];
         if (!round.finalized || maxTransfers == 0 || maxTransfers > 64) revert RoundNotReady();
@@ -285,36 +400,113 @@ contract CommunityJukebox is JukeCoin {
         while (nextPayoutRound <= lastFinalizedRound && rounds[nextPayoutRound].payoutsComplete) ++nextPayoutRound;
     }
 
-    /// @notice Fixed slot boundaries; selected tracks never overflow their slot.
-    function getBroadcast() external view returns (uint256 songId, uint256 startsAtMs, uint256 endsAtMs, uint256 slotId, bool voted) {
-        if (songCount == 0) return (0, 0, 0, 0, false);
-        uint256 timestampMs = block.timestamp * 1000;
-        slotId = (block.timestamp - epoch) / windowSeconds;
-        uint256 slotStart = (epoch + slotId * windowSeconds) * 1000;
-        uint256 cursor = slotStart;
-        RoundInfo storage round = rounds[slotId];
-        if (slotId > 0 && round.finalized) {
-            for (uint256 i; i < round.selected.length; ++i) {
-                uint256 id = round.selected[i];
-                uint256 end = cursor + songs[id].durationMs;
-                if (timestampMs < end) return (id, cursor, end, slotId, true);
-                cursor = end;
-            }
+    // ---------------------------------------------------------------- views
+
+    function getRound(uint256 roundId) external view returns (
+        uint256[] memory candidates, uint256[] memory counts, uint256[] memory selected,
+        bool finalized, bool payoutsComplete, uint256 startMs, uint256 endMs, uint256 votedCount
+    ) {
+        RoundInfo storage round = rounds[roundId];
+        candidates = round.candidates;
+        counts = new uint256[](candidates.length);
+        for (uint256 i; i < candidates.length; ++i) counts[i] = voteCount[roundId][candidates[i]];
+        return (candidates, counts, round.selected, round.finalized, round.payoutsComplete,
+                round.startMs, round.endMs, round.votedCount);
+    }
+
+    /// @notice What the next round would be right now: `upNext` if nobody votes, `projected` with current votes.
+    function getVotingStatus() external view returns (
+        uint256 roundId, bool open, uint256 closesAtMs, uint256 startsAtMs,
+        uint256[] memory upNext, uint256[] memory projected, uint256 projectedVoted
+    ) {
+        if (lastFinalizedRound == 0) return (0, false, 0, 0, new uint256[](0), new uint256[](0), 0);
+        roundId = lastFinalizedRound + 1;
+        closesAtMs = votingClosesAt();
+        open = block.timestamp * 1000 < closesAtMs;
+        startsAtMs = rounds[lastFinalizedRound].endMs;
+        upNext = fillFromLine(new uint256[](0), rounds[lastFinalizedRound].selected);
+        (projected, projectedVoted) = selection(roundId);
+    }
+
+    /// @notice Bounded chart reads; votes include direct and delegated votes exactly once.
+    function getSongStats(uint256 roundId, uint256[] calldata ids) external view returns (
+        uint256[] memory votes, uint256[] memory delegated, uint256[] memory listens,
+        uint256[] memory registrations, uint256[] memory lastSelected
+    ) {
+        if (ids.length > 100) revert CapacityReached();
+        votes = new uint256[](ids.length); delegated = new uint256[](ids.length);
+        listens = new uint256[](ids.length); registrations = new uint256[](ids.length); lastSelected = new uint256[](ids.length);
+        for (uint256 i; i < ids.length; ++i) {
+            uint256 id = ids[i];
+            if (id == 0 || id > songCount) revert InvalidSong();
+            votes[i] = voteCount[roundId][id]; delegated[i] = delegatedVoteCount[roundId][id];
+            listens[i] = paidListenCount[roundId][id]; registrations[i] = registeredAt[id]; lastSelected[i] = lastSelectedRound[id];
         }
-        // Fill unused time with library rotation; only filler may be cut at a slot boundary.
-        uint256 total;
-        for (uint256 id = 1; id <= songCount; ++id) total += songs[id].durationMs;
-        uint256 elapsed = timestampMs - cursor;
-        uint256 loops = elapsed / total;
-        cursor += loops * total;
-        for (uint256 id = 1; id <= songCount; ++id) {
-            uint256 end = cursor + songs[id].durationMs;
-            if (timestampMs < end) {
-                uint256 slotEnd = slotStart + windowSeconds * 1000;
-                return (id, cursor, end < slotEnd ? end : slotEnd, slotId, false);
-            }
+    }
+
+    /// @notice The track playing now. After a late keeper the next round is previewed from its frozen votes,
+    /// so the music never waits for a transaction.
+    function getBroadcast() external view returns (uint256 songId, uint256 startsAtMs, uint256 endsAtMs, uint256 roundId, bool voted) {
+        uint256 last = lastFinalizedRound;
+        if (last == 0) return (0, 0, 0, 0, false);
+        uint256 nowMs = block.timestamp * 1000;
+        for (uint256 r = last > 1 ? last - 1 : 1; r <= last; ++r) {
+            RoundInfo storage round = rounds[r];
+            if (nowMs >= round.startMs && nowMs < round.endMs) return trackAt(r, round.selected, round.votedCount, round.startMs, nowMs);
+        }
+        if (nowMs >= rounds[last].endMs) {
+            (uint256[] memory preview, uint256 previewVoted) = selection(last + 1);
+            uint256 previewEnd = rounds[last].endMs;
+            for (uint256 i; i < preview.length; ++i) previewEnd += songs[preview[i]].durationMs;
+            if (nowMs < previewEnd) return trackAt(last + 1, preview, previewVoted, rounds[last].endMs, nowMs);
+            // No later round can have votes until this pending round is recorded. Moving its
+            // tracks to the line's tail leaves a circular queue of default three-song rounds.
+            return rotationAt(lineAfter(preview), last + 2, previewEnd, nowMs);
+        }
+        return (0, 0, 0, last, false);
+    }
+
+    /// @dev Preview exactly the line mutation that schedule() will record for the pending round.
+    function lineAfter(uint256[] memory played) private view returns (uint256[] memory list) {
+        list = new uint256[](songCount);
+        uint256 count;
+        for (uint256 id = lineHead; id != 0; id = lineNext[id]) {
+            if (!contains(played, played.length, id)) list[count++] = id;
+        }
+        for (uint256 i; i < played.length; ++i) list[count++] = played[i];
+    }
+
+    /// @dev Skip whole library cycles arithmetically: view cost depends on the library, not
+    /// on how many rounds the keeper missed. Round boundaries still fall every three tracks,
+    /// including when the library size is not divisible by three.
+    function rotationAt(uint256[] memory list, uint256 firstRound, uint256 cursor, uint256 nowMs)
+        private view returns (uint256, uint256, uint256, uint256, bool)
+    {
+        uint256 skipped;
+        {
+            uint256 cycleMs;
+            for (uint256 i; i < list.length; ++i) cycleMs += songs[list[i]].durationMs;
+            uint256 cycles = (nowMs - cursor) / cycleMs;
+            cursor += cycles * cycleMs;
+            skipped = cycles * list.length;
+        }
+        for (uint256 i; i < list.length; ++i) {
+            uint256 end = cursor + songs[list[i]].durationMs;
+            if (nowMs < end) return (list[i], cursor, end, firstRound + (skipped + i) / SONGS_PER_ROUND, false);
             cursor = end;
         }
-        revert InvalidSong();
+        revert InvalidSong(); // Positive durations guarantee a match within this cycle.
+    }
+
+    function trackAt(uint256 roundId, uint256[] memory list, uint256 votedCount, uint256 cursor, uint256 nowMs)
+        private view returns (uint256, uint256, uint256, uint256, bool)
+    {
+        for (uint256 i; i < list.length; ++i) {
+            uint256 end = cursor + songs[list[i]].durationMs;
+            if (nowMs < end) return (list[i], cursor, end, roundId, i < votedCount);
+            cursor = end;
+        }
+        // The supplied finite round does not cover this timestamp.
+        return (0, 0, 0, roundId, false);
     }
 }

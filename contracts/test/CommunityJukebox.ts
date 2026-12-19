@@ -2,344 +2,358 @@ import { expect } from 'chai';
 import { network } from 'hardhat';
 
 const { ethers, networkHelpers } = await network.create();
+const juke = (value: string) => ethers.parseEther(value);
+const ids = (values: number[]) => values.map(BigInt);
 
-describe('CommunityJukebox wallet payments and timed voting', function () {
-  async function setup(window = 600) {
-    const [creator, alice, bob, keeper] = await ethers.getSigners();
-    const box = await ethers.deployContract('CommunityJukebox', [window]);
-    for (const signer of [creator, alice, bob]) await box.connect(signer).claimTokens();
-    return { box, creator, alice, bob, keeper };
+describe('CommunityJukebox three-song rounds', function () {
+  async function setup() {
+    const signers = await ethers.getSigners();
+    const [creator, alice, bob, carol, dave] = signers;
+    const box = await ethers.deployContract('CommunityJukebox');
+    for (const signer of [creator, alice, bob, carol, dave]) await box.connect(signer).claimTokens();
+    return { box, creator, alice, bob, carol, dave, signers };
   }
-  async function song(box: any, duration = 240000, title = 'Song') {
-    await box.registerSong(`https://audio.example/${title}.mp3`, title, 'Creator', duration);
-    return Number(await box.songCount());
+  /** Registers one song per duration (seconds); returns their ids. */
+  async function addSongs(box: any, seconds: number[], uploader?: any) {
+    const added: number[] = [];
+    for (const length of seconds) {
+      const n = Number(await box.songCount()) + 1;
+      await (uploader ? box.connect(uploader) : box).registerSong(`https://audio.example/${n}.mp3`, `Song ${n}`, 'Creator', length * 1000);
+      added.push(n);
+    }
+    return added;
   }
-  async function endRound(box: any, id = 1) {
-    await networkHelpers.time.increaseTo(Number(await box.epoch()) + Number(await box.windowSeconds()) * id);
+  async function started(seconds = [20, 20, 20, 20, 20, 20]) {
+    const context = await setup();
+    await addSongs(context.box, seconds);
+    await context.box.startBroadcast();
+    return context;
+  }
+  async function closeVoting(box: any) {
+    await networkHelpers.time.increaseTo(Math.ceil(Number(await box.votingClosesAt()) / 1000));
+  }
+  async function line(box: any) { return (await box.getLine(100)).map(Number); }
+  async function round(box: any, id: number) {
+    const data = await box.getRound(id);
+    return { candidates: data[0].map(Number), counts: data[1].map(Number), selected: data[2].map(Number), finalized: data[3],
+      payoutsComplete: data[4], startMs: data[5], endMs: data[6], votedCount: Number(data[7]) };
   }
 
-  it('registers only URL metadata on-chain and charges the wallet directly', async function () {
+  it('runs the agreed demo scenario: fixed round 1, five spread votes, top 3, tie order and a refund', async function () {
+    const { box, signers } = await setup();
+    const demo = signers.slice(1, 6);
+    await box.connect(demo[4]).claimTokens(); // setup() already funded demo[0..3]
+    const lengths = [40, 45, 35, 30, 50, 25, 55, 20, 60, 40];
+    for (let i = 0; i < lengths.length; i++) {
+      await box.connect(demo[i % 5]).registerSong(`http://localhost:8000/api/demo-songs/JukeBoxDemo${i + 1}.wav`,
+        `JukeBoxDemo${i + 1}`, `demo${(i % 5) + 1}`, lengths[i] * 1000);
+    }
+    await box.startBroadcast();
+    const first = await round(box, 1);
+    expect(first.selected).to.deep.equal([1, 2, 3]);
+    expect(first.endMs - first.startMs).to.equal(120000n);
+    expect(await line(box)).to.deep.equal([4, 5, 6, 7, 8, 9, 10, 1, 2, 3]);
+    let status = await box.getVotingStatus();
+    expect(status.roundId).to.equal(2n);
+    expect(status.open).to.equal(true);
+    expect(status.closesAtMs).to.equal(first.endMs - 15000n);
+    expect(status.upNext).to.deep.equal(ids([4, 5, 6]));
+
+    // demo1 → 7, demo3 → 9, demo5 → 7, demo2 → 8, demo4 → 10 (one vote each, in this order)
+    for (const [user, song] of [[0, 7], [2, 9], [4, 7], [1, 8], [3, 10]]) await box.connect(demo[user]).vote(2, song, 1);
+    await expect(box.connect(demo[0]).vote(2, 1, 1)).to.be.revertedWithCustomError(box, 'SongUnavailable');
+    status = await box.getVotingStatus();
+    expect(status.projected).to.deep.equal(ids([7, 9, 8]));
+    expect(status.projectedVoted).to.equal(3n);
+
+    await closeVoting(box);
+    await expect(box.connect(demo[0]).vote(2, 5, 1)).to.be.revertedWithCustomError(box, 'VotingClosed');
+    await box.finalizeRound(2);
+    const second = await round(box, 2);
+    expect(second.selected).to.deep.equal([7, 9, 8]);
+    expect(second.votedCount).to.equal(3);
+    expect(second.startMs).to.equal(first.endMs);
+    expect(second.endMs - second.startMs).to.equal(135000n);
+    // Defaults 4-6 were dropped but keep their place at the front; played songs moved to the end.
+    expect(await line(box)).to.deep.equal([4, 5, 6, 10, 1, 2, 3, 7, 9, 8]);
+
+    await box.processPayouts(2, 64);
+    expect(await box.refunded(2, 10, demo[3].address)).to.equal(true);
+    const expected = ['999.979', '999.981', '999.98', '999.981', '999.979'];
+    for (let i = 0; i < 5; i++) expect(await box.balanceOf(demo[i].address)).to.equal(juke(expected[i]));
+    expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
+
+    // Round 3: the songs of round 2 cannot be voted for; the line offers 4, 5, 6.
+    status = await box.getVotingStatus();
+    expect(status.roundId).to.equal(3n);
+    expect(status.upNext).to.deep.equal(ids([4, 5, 6]));
+    await expect(box.connect(demo[0]).vote(3, 7, 1)).to.be.revertedWithCustomError(box, 'SongUnavailable');
+    await box.connect(demo[0]).vote(3, 1, 1);
+  });
+
+  it('registers URL metadata on-chain, charges the wallet and appends to the rotation line', async function () {
     const { box, creator } = await setup();
-    const id = await song(box);
+    const [id] = await addSongs(box, [240]);
     const data = await box.getSong(id);
-    expect(data.url).to.equal('https://audio.example/Song.mp3');
+    expect(data.url).to.equal('https://audio.example/1.mp3');
     expect(data.uploader).to.equal(creator.address);
     expect(data.durationMs).to.equal(240000n);
-    expect(await box.balanceOf(creator.address)).to.equal(ethers.parseEther('999.99'));
+    expect(await box.balanceOf(creator.address)).to.equal(juke('999.99'));
+    expect(await line(box)).to.deep.equal([1]);
     expect(box.interface.hasFunction('deposit')).to.equal(false);
-    expect(box.interface.hasFunction('platformBalance')).to.equal(false);
   });
 
-  it('pays each individual listen directly to the uploader without burning coins', async function () {
-    const { box, creator, alice } = await setup();
-    const id = await song(box);
-    const before = await box.balanceOf(creator.address);
-    const supply = await box.totalSupply();
-    const listenId = ethers.id('listen-1');
-    await expect(box.connect(alice).listen(id, listenId)).to.emit(box, 'ListenPaid')
-      .withArgs(alice.address, id, listenId, creator.address, ethers.parseEther('0.001'));
-    expect(await box.balanceOf(creator.address)).to.equal(before + ethers.parseEther('0.001'));
-    expect(await box.balanceOf(alice.address)).to.equal(ethers.parseEther('999.999'));
-    expect(await box.totalSupply()).to.equal(supply);
-    expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
-    await expect(box.connect(alice).listen(id, listenId)).to.be.revertedWithCustomError(box, 'InvalidListen');
-  });
-
-  it('registers a Suno source and playable audio in one wallet payment, then broadcasts it normally', async function () {
-    const { box, creator, alice } = await setup();
-    const source = 'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017';
-    const audio = 'https://audio.example/authorized-suno-export.mp3';
-    await expect(box.registerSunoSong(source, audio, 'Suno song', 'Creator', 192000)).to.emit(box, 'SunoSongRegistered')
-      .withArgs(1, creator.address, source);
-    expect(await box.supportsSunoImport()).to.equal(true);
-    expect(await box.sunoSource(1)).to.equal(source);
-    expect((await box.getSong(1)).url).to.equal(audio);
-    expect(await box.balanceOf(creator.address)).to.equal(ethers.parseEther('999.99'));
-    const before = await box.balanceOf(creator.address);
-    await box.connect(alice).listen(1, ethers.id('suno-listen'));
-    expect(await box.balanceOf(creator.address)).to.equal(before + ethers.parseEther('0.001'));
-    await box.connect(alice).vote(1, 1, 3);
-    await endRound(box);
-    await box.finalizeRound(1);
-    expect((await box.getRound(1))[2]).to.deep.equal([1n]);
-    expect((await box.getBroadcast())[0]).to.equal(1n);
-    await box.processPayouts(1, 64);
-    expect(await box.balanceOf(creator.address)).to.equal(before + ethers.parseEther('0.004'));
-  });
-
-  it('rejects malformed Suno provenance and rolls back failed registration without charging JUKE', async function () {
-    const { box, creator } = await setup();
-    for (const source of ['https://suno.com/s/ENNq4omguiJ3QSGb', 'https://evil.test/song/8ef28503-54d3-4d9d-bced-e3c4c3234017',
-      'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c323401X', 'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017?x=1']) {
-      await expect(box.registerSunoSong(source, 'https://audio.example/song.mp3', 'Bad', '', 1000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
+  it('accepts 15 s to 5 min tracks and local links only on the local chain without user-info', async function () {
+    const { box } = await setup();
+    for (const ms of [14999, 300001]) {
+      await expect(box.registerSong('https://audio.example/a.mp3', 'bad', '', ms)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
     }
-    await expect(box.registerSunoSong('https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017', 'file:///song.mp3', 'Bad', '', 1000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
-    expect(await box.balanceOf(creator.address)).to.equal(ethers.parseEther('1000'));
-    expect(await box.songCount()).to.equal(0n);
+    await box.registerSong('https://audio.example/a.mp3', 'shortest', '', 15000);
+    await box.registerSong('https://audio.example/b.mp3', 'longest', '', 300000);
+    await box.registerSong('http://localhost:8000/api/demo-songs/a.wav', 'local', '', 20000);
+    await box.registerSong('http://127.0.0.1:8000/a.wav', 'loopback', '', 20000);
+    for (const url of ['http://localhost:@evil.test/a.mp3', 'http://example.com/a.mp3', 'file:///secret', 'http://localhostevil.test/a']) {
+      await expect(box.registerSong(url, 'bad', '', 20000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
+    }
+    await expect(box.registerSong('https://audio.example/a.mp3', '', '', 20000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
+    expect(await box.songCount()).to.equal(4n);
   });
 
-  it('allows repeated multi-vote purchases funded directly by the voter wallet', async function () {
+  it('starts once with six songs: round 1 is the front of the line and lasts as long as its tracks', async function () {
     const { box, alice } = await setup();
-    const id = await song(box);
-    await box.connect(alice).vote(1, id, 3);
-    await box.connect(alice).vote(1, id, 2);
-    expect(await box.voteCount(1, id)).to.equal(5n);
-    expect(await box.voteQuantity(1, id, alice.address)).to.equal(5n);
-    expect(await box.balanceOf(alice.address)).to.equal(ethers.parseEther('999.995'));
-    expect(await box.balanceOf(await box.getAddress())).to.equal(ethers.parseEther('0.005'));
+    await addSongs(box, [20, 30, 40, 20, 20]);
+    await expect(box.startBroadcast()).to.be.revertedWithCustomError(box, 'RoundNotReady');
+    await expect(box.connect(alice).vote(1, 1, 1)).to.be.revertedWithCustomError(box, 'VotingClosed');
+    expect((await box.getBroadcast())[0]).to.equal(0n);
+    await addSongs(box, [20]);
+    await expect(box.startBroadcast()).to.emit(box, 'BroadcastStarted');
+    await expect(box.startBroadcast()).to.be.revertedWithCustomError(box, 'RoundNotReady');
+    const first = await round(box, 1);
+    expect(first.selected).to.deep.equal([1, 2, 3]);
+    expect(first.endMs - first.startMs).to.equal(90000n);
+    expect(first.payoutsComplete).to.equal(true);
+    expect(await box.votingClosesAt()).to.equal(first.endMs - 15000n);
+    const broadcast = await box.getBroadcast();
+    expect(broadcast[0]).to.equal(1n);
+    expect(broadcast[3]).to.equal(1n);
+    expect(broadcast[4]).to.equal(false);
   });
 
-  it('fits complete tracks within 10 minutes, skips oversized ranks and refunds all losing voters', async function () {
-    const { box, creator, alice, bob, keeper } = await setup();
-    const a = await song(box, 240000, 'A');
-    const b = await song(box, 420000, 'B');
-    const c = await song(box, 300000, 'C');
-    await box.connect(alice).vote(1, a, 5);
-    await box.connect(alice).vote(1, b, 2);
-    await box.connect(bob).vote(1, b, 2);
-    await box.connect(bob).vote(1, c, 1);
+  it('pays each listen directly to the uploader and counts it', async function () {
+    const { box, creator, alice } = await started();
+    const before = await box.balanceOf(creator.address);
+    const listenId = ethers.id('listen-1');
+    await expect(box.connect(alice).listen(1, listenId)).to.emit(box, 'ListenPaid')
+      .withArgs(alice.address, 1, listenId, creator.address, juke('0.001'));
+    expect(await box.balanceOf(creator.address)).to.equal(before + juke('0.001'));
+    expect((await box.getSongStats(2, [1]))[2]).to.deep.equal([1n]);
+    await expect(box.connect(alice).listen(1, listenId)).to.be.revertedWithCustomError(box, 'InvalidListen');
+  });
+
+  it('registers a Suno source with its playable audio and rejects malformed provenance', async function () {
+    const { box, creator } = await setup();
+    const source = 'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017';
+    await expect(box.registerSunoSong(source, 'https://audio.example/suno.mp3', 'Suno song', 'Creator', 192000))
+      .to.emit(box, 'SunoSongRegistered').withArgs(1, creator.address, source);
+    expect(await box.sunoSource(1)).to.equal(source);
+    expect((await box.getSong(1)).url).to.equal('https://audio.example/suno.mp3');
+    for (const bad of ['https://suno.com/s/ENNq4omguiJ3QSGb', 'https://evil.test/song/8ef28503-54d3-4d9d-bced-e3c4c3234017',
+      'https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c323401X']) {
+      await expect(box.registerSunoSong(bad, 'https://audio.example/x.mp3', 'Bad', '', 20000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
+    }
+    expect(await box.songCount()).to.equal(1n);
+  });
+
+  it('plays three defaults when nobody votes, and nothing needs refunding', async function () {
+    const { box } = await started();
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    const second = await round(box, 2);
+    expect(second.selected).to.deep.equal([4, 5, 6]);
+    expect(second.votedCount).to.equal(0);
+    expect(second.payoutsComplete).to.equal(true);
+    expect(await box.nextPayoutRound()).to.equal(3n);
+  });
+
+  it('fills free places from the line; dropped defaults keep their place at the front', async function () {
+    const { box, alice, bob } = await started([20, 20, 20, 20, 20, 20, 20, 20]);
+    expect((await box.getVotingStatus()).upNext).to.deep.equal(ids([4, 5, 6]));
+    await box.connect(alice).vote(2, 7, 2);
+    await box.connect(bob).vote(2, 8, 1);
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    const second = await round(box, 2);
+    expect(second.selected).to.deep.equal([7, 8, 4]);
+    expect(second.votedCount).to.equal(2);
+    expect(await line(box)).to.deep.equal([5, 6, 1, 2, 3, 7, 8, 4]);
+    expect((await box.getVotingStatus()).upNext).to.deep.equal(ids([5, 6, 1]));
+    expect((await box.getBroadcast())[4]).to.equal(false);
+  });
+
+  it('adds new uploads to the end of the line', async function () {
+    const { box } = await started();
+    await addSongs(box, [30]);
+    expect(await line(box)).to.deep.equal([4, 5, 6, 1, 2, 3, 7]);
+  });
+
+  it('closes voting 15 seconds before the playing round ends and rejects early finalization', async function () {
+    const { box, alice } = await started([20, 30, 40, 20, 20, 20]);
+    await expect(box.finalizeRound(2)).to.be.revertedWithCustomError(box, 'RoundNotReady');
+    expect(await box.canFinalize()).to.equal(false);
+    await box.connect(alice).vote(2, 4, 1);
+    await closeVoting(box);
+    expect((await box.getVotingStatus()).open).to.equal(false);
+    await expect(box.connect(alice).vote(2, 4, 1)).to.be.revertedWithCustomError(box, 'VotingClosed');
+    await expect(box.finalizeRound(3)).to.be.revertedWithCustomError(box, 'RoundNotReady');
+    await box.finalizeRound(2);
+    expect(await box.currentVotingRound()).to.equal(3n);
+    // Voting for round 3 opens immediately, while round 1 is still finishing.
+    await box.connect(alice).vote(3, 1, 1);
+    await expect(box.connect(alice).vote(3, 4, 1)).to.be.revertedWithCustomError(box, 'SongUnavailable');
+  });
+
+  it('allows repeated multi-vote purchases funded by the voter wallet', async function () {
+    const { box, alice } = await started();
+    await box.connect(alice).vote(2, 4, 3);
+    await box.connect(alice).vote(2, 4, 2);
+    expect(await box.voteCount(2, 4)).to.equal(5n);
+    expect(await box.voteQuantity(2, 4, alice.address)).to.equal(5n);
+    expect(await box.balanceOf(alice.address)).to.equal(juke('999.995'));
+    await expect(box.connect(alice).vote(2, 4, 0)).to.be.revertedWithCustomError(box, 'InvalidVoteQuantity');
+    await expect(box.connect(alice).vote(2, 4, 1001)).to.be.revertedWithCustomError(box, 'InvalidVoteQuantity');
+    await expect(box.connect(alice).vote(1, 4, 1)).to.be.revertedWithCustomError(box, 'VotingClosed');
+  });
+
+  it('settles in bounded batches: winners pay uploaders, every 4th-place voter is refunded', async function () {
+    const { box, creator, alice, bob, carol } = await started([20, 20, 20, 20, 20, 20, 20, 20, 20, 20]);
+    await box.connect(alice).vote(2, 7, 3);
+    await box.connect(bob).vote(2, 8, 2);
+    await box.connect(carol).vote(2, 9, 2);
+    await box.connect(alice).vote(2, 10, 1);
+    await box.connect(bob).vote(2, 10, 1);
     const creatorBefore = await box.balanceOf(creator.address);
-    await endRound(box);
-    await box.connect(keeper).finalizeRound(1);
-    let round = await box.getRound(1);
-    expect(round[2]).to.deep.equal([BigInt(a), BigInt(c)]);
-    expect(round[6]).to.equal(540000n);
-    // One transfer per call tests persisted cursors, including two separate refund recipients.
-    for (let i = 0; i < 4; i++) await box.connect(keeper).processPayouts(1, 1);
-    round = await box.getRound(1);
-    expect(round[4]).to.equal(true);
-    expect(await box.balanceOf(alice.address)).to.equal(ethers.parseEther('999.995'));
-    expect(await box.balanceOf(bob.address)).to.equal(ethers.parseEther('999.999'));
-    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + ethers.parseEther('0.006'));
-    expect(await box.refunded(1, b, alice.address)).to.equal(true);
-    expect(await box.refunded(1, b, bob.address)).to.equal(true);
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    expect((await round(box, 2)).selected).to.deep.equal([7, 8, 9]);
+    for (let i = 0; i < 5; i++) await box.processPayouts(2, 1);
+    expect((await round(box, 2)).payoutsComplete).to.equal(true);
+    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + juke('0.007'));
+    expect(await box.balanceOf(alice.address)).to.equal(juke('999.997'));
+    expect(await box.balanceOf(bob.address)).to.equal(juke('999.998'));
+    expect(await box.refunded(2, 10, alice.address)).to.equal(true);
+    expect(await box.refunded(2, 10, bob.address)).to.equal(true);
     expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
     const balance = await box.balanceOf(alice.address);
-    await box.processPayouts(1, 64);
+    await box.processPayouts(2, 64);
     expect(await box.balanceOf(alice.address)).to.equal(balance);
   });
 
-  it('orders equal scores by the first paid vote, and never adds zero-vote songs', async function () {
-    const { box, alice, bob } = await setup();
-    const a = await song(box, 100000, 'A');
-    const b = await song(box, 100000, 'B');
-    await song(box, 100000, 'No-votes');
-    await box.connect(alice).vote(1, b, 1);
-    await box.connect(bob).vote(1, a, 1);
-    await endRound(box);
-    await box.finalizeRound(1);
-    expect((await box.getRound(1))[2]).to.deep.equal([BigInt(b), BigInt(a)]);
-  });
-
-  it('enforces the voting deadline and opens the next round while selected music plays', async function () {
-    const { box, alice } = await setup();
-    const id = await song(box);
-    await box.connect(alice).vote(1, id, 1);
-    await expect(box.finalizeRound(1)).to.be.revertedWithCustomError(box, 'RoundNotReady');
-    await endRound(box);
-    await expect(box.connect(alice).vote(1, id, 1)).to.be.revertedWithCustomError(box, 'VotingClosed');
-    await box.finalizeRound(1);
-    const broadcast = await box.getBroadcast();
-    expect(broadcast[0]).to.equal(BigInt(id));
-    expect(broadcast[3]).to.equal(1n);
+  it('keeps the music going when the keeper is late, then catches up without gaps', async function () {
+    const { box, alice } = await started();
+    await box.connect(alice).vote(2, 5, 1);
+    const first = await round(box, 1);
+    await networkHelpers.time.increaseTo(Number(first.endMs / 1000n) + 3);
+    // Round 2 is not finalized yet, but its frozen votes already decide what plays.
+    let broadcast = await box.getBroadcast();
+    expect(broadcast[0]).to.equal(5n);
+    expect(broadcast[3]).to.equal(2n);
     expect(broadcast[4]).to.equal(true);
-    const next = await song(box, 100000, 'Next');
-    await box.connect(alice).vote(2, next, 2);
-    expect(await box.voteCount(2, next)).to.equal(2n);
-    expect((await box.getBroadcast())[3]).to.equal(1n);
+    expect(broadcast[1]).to.equal(first.endMs);
+    await box.finalizeRound(2);
+    expect((await round(box, 2)).startMs).to.equal(first.endMs);
+    expect((await box.getBroadcast())[0]).to.equal(5n);
+    // Far behind: advance() fixes every due round back to back.
+    await networkHelpers.time.increaseTo(Number(first.endMs / 1000n) + 400);
+    await box.advance();
+    const last = Number(await box.lastFinalizedRound());
+    expect(last).to.be.greaterThan(3);
+    for (let r = 2; r <= last; r++) expect((await round(box, r)).startMs).to.equal((await round(box, r - 1)).endMs);
+    await expect(box.advance()).to.be.revertedWithCustomError(box, 'RoundNotReady');
   });
 
-  it('keeps slot boundaries fixed and uses clipped library filler only for unused time', async function () {
-    const { box, alice } = await setup();
-    const id = await song(box, 240000);
-    await box.connect(alice).vote(1, id, 1);
-    await endRound(box);
-    await box.finalizeRound(1);
-    const epoch = Number(await box.epoch());
-    await networkHelpers.time.increaseTo(epoch + 600 + 250);
-    const filler = await box.getBroadcast();
-    expect(filler[4]).to.equal(false);
-    expect(filler[2]).to.be.lte(BigInt((epoch + 1200) * 1000));
-    await networkHelpers.time.increaseTo(epoch + 1201);
-    expect((await box.getBroadcast())[3]).to.equal(2n);
-  });
-
-  it('supports a one-hour interval without changing payment logic', async function () {
-    const { box } = await setup(3600);
-    expect(await box.windowSeconds()).to.equal(3600n);
-    const epoch = Number(await box.epoch());
-    await networkHelpers.time.increaseTo(epoch + 3599);
-    expect(await box.currentVotingRound()).to.equal(1n);
-    await networkHelpers.time.increaseTo(epoch + 3600);
-    expect(await box.currentVotingRound()).to.equal(2n);
-  });
-
-  it('rejects bad URLs, invalid durations/votes and songs longer than the voting slot', async function () {
-    const { box, alice } = await setup();
-    await expect(box.registerSong('file:///secret', 'bad', '', 1000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
-    await expect(box.registerSong('https://audio.example/a.mp3', '', '', 1000)).to.be.revertedWithCustomError(box, 'InvalidMetadata');
-    const id = await song(box, 700000);
-    await expect(box.connect(alice).vote(1, id, 1)).to.be.revertedWithCustomError(box, 'InvalidSong');
-    const valid = await song(box, 1000, 'valid');
-    await expect(box.connect(alice).vote(1, valid, 0)).to.be.revertedWithCustomError(box, 'InvalidVoteQuantity');
-    await expect(box.connect(alice).vote(1, valid, 1001)).to.be.revertedWithCustomError(box, 'InvalidVoteQuantity');
-  });
-
-  it('handles empty rounds and permissionless settlement without stuck payout pointers', async function () {
-    const { box } = await setup();
-    await endRound(box);
-    await box.finalizeRound(1);
-    expect((await box.getRound(1))[4]).to.equal(true);
-    expect(await box.nextPayoutRound()).to.equal(2n);
-    await expect(box.finalizeRound(1)).to.be.revertedWithCustomError(box, 'RoundNotReady');
+  it('lets any listen move a due round forward', async function () {
+    const { box, alice } = await started();
+    await closeVoting(box);
+    await box.connect(alice).listen(1, ethers.id('nudge'));
+    expect(await box.lastFinalizedRound()).to.equal(2n);
   });
 
   it('lets an authorized delegate spend only the owner vote budget, with no token allowance', async function () {
-    const { box, creator, alice, bob } = await setup();
-    const id = await song(box);
-    await box.connect(alice).setVotingDelegate(bob.address, 5, 2);
+    const { box, creator, alice, bob } = await started();
+    await box.connect(alice).setVotingDelegate(bob.address, 5, 3);
     const delegateBalance = await box.balanceOf(bob.address);
-    await expect(box.connect(bob).voteFor(alice.address, 1, id, 3)).to.emit(box, 'DelegatedVotesPurchased')
-      .withArgs(1, id, alice.address, bob.address, 3, ethers.parseEther('0.003'));
-    await box.connect(alice).vote(1, id, 2);
-    expect(await box.balanceOf(alice.address)).to.equal(ethers.parseEther('999.995'));
+    await expect(box.connect(bob).voteFor(alice.address, 2, 4, 3)).to.emit(box, 'DelegatedVotesPurchased')
+      .withArgs(2, 4, alice.address, bob.address, 3, juke('0.003'));
+    await box.connect(alice).vote(2, 4, 2);
+    expect(await box.balanceOf(alice.address)).to.equal(juke('999.995'));
     expect(await box.balanceOf(bob.address)).to.equal(delegateBalance);
     expect(await box.allowance(alice.address, bob.address)).to.equal(0n);
-    expect(await box.voteCount(1, id)).to.equal(5n);
-    expect(await box.voteQuantity(1, id, alice.address)).to.equal(5n);
-    expect(await box.delegatedVoteCount(1, id)).to.equal(3n);
-    expect((await box.getDelegation(alice.address, 1))[4]).to.equal(2n);
-    await expect(box.connect(bob).voteFor(alice.address, 1, id, 3)).to.be.revertedWithCustomError(box, 'DelegationLimitExceeded');
-    await expect(box.connect(creator).voteFor(alice.address, 1, id, 1)).to.be.revertedWithCustomError(box, 'InvalidDelegation');
-    await expect(box.connect(bob).transferFrom(alice.address, bob.address, 1)).to.be.revertedWithCustomError(box, 'ERC20InsufficientAllowance');
+    expect(await box.voteCount(2, 4)).to.equal(5n);
+    expect(await box.delegatedVoteCount(2, 4)).to.equal(3n);
+    expect((await box.getDelegation(alice.address, 2))[4]).to.equal(2n);
+    await expect(box.connect(bob).voteFor(alice.address, 2, 4, 3)).to.be.revertedWithCustomError(box, 'DelegationLimitExceeded');
+    await expect(box.connect(creator).voteFor(alice.address, 2, 4, 1)).to.be.revertedWithCustomError(box, 'InvalidDelegation');
+    await expect(box.connect(bob).voteFor(alice.address, 2, 1, 1)).to.be.revertedWithCustomError(box, 'SongUnavailable');
   });
 
   it('returns excluded delegated votes to the paying owner, never to the delegate', async function () {
-    const { box, creator, alice, bob } = await setup();
-    const a = await song(box, 400000, 'A');
-    const b = await song(box, 400000, 'B');
-    await box.connect(alice).setVotingDelegate(bob.address, 5, 1);
-    await box.connect(bob).voteFor(alice.address, 1, a, 3);
-    await box.connect(bob).voteFor(alice.address, 1, b, 2);
-    const balance = await box.balanceOf(bob.address), creatorBalance = await box.balanceOf(creator.address);
-    await endRound(box);
-    await box.finalizeRound(1);
-    await box.processPayouts(1, 64);
-    expect(await box.balanceOf(alice.address)).to.equal(ethers.parseEther('999.997'));
+    const { box, alice, bob, carol } = await started([20, 20, 20, 20, 20, 20, 20, 20]);
+    await box.connect(carol).vote(2, 4, 5);
+    await box.connect(carol).vote(2, 5, 5);
+    await box.connect(carol).vote(2, 6, 5);
+    await box.connect(alice).setVotingDelegate(bob.address, 5, 2);
+    await box.connect(bob).voteFor(alice.address, 2, 7, 2);
+    const balance = await box.balanceOf(bob.address);
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    await box.processPayouts(2, 64);
+    expect(await box.balanceOf(alice.address)).to.equal(juke('1000'));
     expect(await box.balanceOf(bob.address)).to.equal(balance);
-    expect(await box.balanceOf(creator.address)).to.equal(creatorBalance + ethers.parseEther('0.003'));
-    expect(await box.refunded(1, b, alice.address)).to.equal(true);
-    expect(await box.refunded(1, b, bob.address)).to.equal(false);
+    expect(await box.refunded(2, 7, alice.address)).to.equal(true);
   });
 
-  it('revokes immediately and preserves spent limits across delegate changes and reauthorization', async function () {
-    const { box, creator, alice, bob } = await setup();
-    const id = await song(box);
-    await box.connect(alice).setVotingDelegate(bob.address, 3, 2);
-    await box.connect(bob).voteFor(alice.address, 1, id, 2);
+  it('revokes immediately and keeps per-round caps across delegate changes and rounds', async function () {
+    const { box, creator, alice, bob } = await started();
+    await box.connect(alice).setVotingDelegate(bob.address, 3, 3);
+    await box.connect(bob).voteFor(alice.address, 2, 4, 2);
     await box.connect(alice).setVotingDelegate(ethers.ZeroAddress, 0, 0);
-    await expect(box.connect(bob).voteFor(alice.address, 1, id, 1)).to.be.revertedWithCustomError(box, 'InvalidDelegation');
-    await box.connect(alice).setVotingDelegate(creator.address, 3, 2);
-    expect((await box.getDelegation(alice.address, 1))[4]).to.equal(1n);
-    await expect(box.connect(creator).voteFor(alice.address, 1, id, 2)).to.be.revertedWithCustomError(box, 'DelegationLimitExceeded');
-    await box.connect(creator).voteFor(alice.address, 1, id, 1);
-    await endRound(box);
-    // New round restores its independent cap, without needing to move or deposit tokens.
-    expect((await box.getDelegation(alice.address, 2))[4]).to.equal(3n);
-    await box.connect(creator).voteFor(alice.address, 2, id, 3);
-    await endRound(box, 2);
-    expect((await box.getDelegation(alice.address, 3))[4]).to.equal(0n);
-    await expect(box.connect(creator).voteFor(alice.address, 3, id, 1)).to.be.revertedWithCustomError(box, 'InvalidDelegation');
+    await expect(box.connect(bob).voteFor(alice.address, 2, 4, 1)).to.be.revertedWithCustomError(box, 'InvalidDelegation');
+    await box.connect(alice).setVotingDelegate(creator.address, 3, 3);
+    expect((await box.getDelegation(alice.address, 2))[4]).to.equal(1n);
+    await expect(box.connect(creator).voteFor(alice.address, 2, 4, 2)).to.be.revertedWithCustomError(box, 'DelegationLimitExceeded');
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    // The next round has its own cap again.
+    expect((await box.getDelegation(alice.address, 3))[4]).to.equal(3n);
+    await box.connect(creator).voteFor(alice.address, 3, 1, 3);
+    await closeVoting(box);
+    await box.finalizeRound(3);
+    await expect(box.connect(creator).voteFor(alice.address, 4, 2, 1)).to.be.revertedWithCustomError(box, 'InvalidDelegation');
   });
 
-  it('rejects invalid mandates and rolls back delegate budget when payment fails', async function () {
-    const { box, alice, bob, keeper } = await setup();
-    const id = await song(box);
-    for (const args of [[alice.address, 1, 1], [bob.address, 0, 1], [bob.address, 1001, 1], [bob.address, 1, 145], [ethers.ZeroAddress, 1, 0]]) {
+  it('rejects invalid mandates and rolls back the delegate budget when payment fails', async function () {
+    const { box, alice, bob, signers } = await started();
+    for (const args of [[alice.address, 1, 3], [bob.address, 0, 3], [bob.address, 1001, 3], [bob.address, 1, 146], [bob.address, 1, 1], [ethers.ZeroAddress, 1, 0]]) {
       await expect(box.connect(alice).setVotingDelegate(...args as [string, number, number])).to.be.revertedWithCustomError(box, 'InvalidDelegation');
     }
-    await box.connect(keeper).setVotingDelegate(bob.address, 3, 1);
-    await expect(box.connect(bob).voteFor(keeper.address, 1, id, 2)).to.be.revertedWithCustomError(box, 'ERC20InsufficientBalance');
-    expect(await box.delegatedSpent(1, keeper.address)).to.equal(0n);
-    expect((await box.getRound(1))[0]).to.have.length(0);
+    const broke = signers[9];
+    await box.connect(broke).setVotingDelegate(bob.address, 3, 2);
+    await expect(box.connect(bob).voteFor(broke.address, 2, 4, 2)).to.be.revertedWithCustomError(box, 'ERC20InsufficientBalance');
+    expect(await box.delegatedSpent(2, broke.address)).to.equal(0n);
+    expect((await round(box, 2)).candidates).to.have.length(0);
   });
 
-  it('accepts direct and delegated votes for the same song in consecutive playing slots', async function () {
-    const { box, creator, alice, bob } = await setup();
-    const id = await song(box);
-    const creatorBefore = await box.balanceOf(creator.address);
-    await box.connect(alice).setVotingDelegate(bob.address, 3, 3);
-    await box.connect(alice).vote(1, id, 2);
-    await endRound(box);
-    await box.finalizeRound(1);
-    await box.processPayouts(1, 64);
-    expect((await box.getBroadcast())[0]).to.equal(BigInt(id));
-    expect((await box.getBroadcast())[4]).to.equal(true);
-    await box.connect(alice).vote(2, id, 1);
-    await box.connect(bob).voteFor(alice.address, 2, id, 2);
-    expect(await box.voteCount(2, id)).to.equal(3n);
-    expect(await box.delegatedSpent(2, alice.address)).to.equal(2n);
-    await endRound(box, 2);
-    await box.finalizeRound(2);
-    await box.processPayouts(2, 64);
-    expect((await box.getRound(1))[2]).to.deep.equal([BigInt(id)]);
-    expect((await box.getRound(2))[2]).to.deep.equal([BigInt(id)]);
-    expect((await box.getBroadcast())[0]).to.equal(BigInt(id));
-    expect((await box.getBroadcast())[3]).to.equal(2n);
-    expect((await box.getBroadcast())[4]).to.equal(true);
-    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + ethers.parseEther('0.005'));
-    expect(await box.balanceOf(alice.address)).to.equal(ethers.parseEther('999.995'));
-    expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
-  });
-
-  it('keeps consecutive-round votes eligible when previous finalization is delayed', async function () {
-    const { box, creator, alice, bob } = await setup();
-    const id = await song(box);
-    const creatorBefore = await box.balanceOf(creator.address);
-    await box.connect(alice).vote(1, id, 2);
-    await endRound(box);
-    await box.connect(bob).vote(2, id, 3);
-    await box.finalizeRound(1);
-    await endRound(box, 2);
-    await box.finalizeRound(2);
-    expect((await box.getRound(1))[2]).to.deep.equal([BigInt(id)]);
-    expect((await box.getRound(2))[2]).to.deep.equal([BigInt(id)]);
-    await box.processPayouts(1, 64);
-    await box.processPayouts(2, 64);
-    expect(await box.balanceOf(bob.address)).to.equal(ethers.parseEther('999.997'));
-    expect(await box.refunded(2, id, bob.address)).to.equal(false);
-    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + ethers.parseEther('0.005'));
-  });
-
-  it('keeps bounded on-chain epoch metrics without double-counting delegated votes', async function () {
-    const { box, alice, bob } = await setup();
-    const id = await song(box);
-    await box.connect(alice).setVotingDelegate(bob.address, 3, 1);
-    await box.connect(alice).listen(id, ethers.id('stats-listen'));
-    await box.connect(alice).vote(1, id, 2);
-    await box.connect(bob).voteFor(alice.address, 1, id, 3);
-    const stats = await box.getSongStats(1, [id]);
+  it('keeps bounded per-round metrics without double-counting delegated votes', async function () {
+    const { box, alice, bob } = await started();
+    await box.connect(alice).setVotingDelegate(bob.address, 3, 2);
+    await box.connect(alice).listen(4, ethers.id('stats-listen'));
+    await box.connect(alice).vote(2, 4, 2);
+    await box.connect(bob).voteFor(alice.address, 2, 4, 3);
+    const stats = await box.getSongStats(2, [4]);
     expect(stats[0]).to.deep.equal([5n]); expect(stats[1]).to.deep.equal([3n]); expect(stats[2]).to.deep.equal([1n]);
-    expect(stats[3][0]).to.be.gte(await box.epoch());
-    await endRound(box);
-    await box.connect(alice).listen(id, ethers.id('stats-next-listen'));
-    expect((await box.getSongStats(1, [id]))[2]).to.deep.equal([1n]);
-    expect((await box.getSongStats(2, [id]))[2]).to.deep.equal([1n]);
-    await expect(box.getSongStats(1, Array(101).fill(id))).to.be.revertedWithCustomError(box, 'CapacityReached');
-  });
-
-  it('includes recently selected tracks in continuous library filler', async function () {
-    const { box, alice } = await setup();
-    const selected = await song(box, 100000, 'Selected');
-    const filler = await song(box, 100000, 'Filler');
-    await box.connect(alice).vote(1, selected, 1);
-    await endRound(box);
-    await box.finalizeRound(1);
-    await networkHelpers.time.increaseTo(Number(await box.epoch()) + 710);
-    let broadcast = await box.getBroadcast();
-    expect(broadcast[0]).to.equal(BigInt(selected)); expect(broadcast[4]).to.equal(false);
-    await networkHelpers.time.increaseTo(Number(await box.epoch()) + 815);
-    broadcast = await box.getBroadcast();
-    expect(broadcast[0]).to.equal(BigInt(filler)); expect(broadcast[4]).to.equal(false);
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    expect((await box.getSongStats(2, [4]))[4]).to.deep.equal([2n]);
+    await expect(box.getSongStats(2, Array(101).fill(4))).to.be.revertedWithCustomError(box, 'CapacityReached');
   });
 });
