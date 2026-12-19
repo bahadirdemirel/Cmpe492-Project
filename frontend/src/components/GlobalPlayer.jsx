@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { playableAudioUrl } from '../music/audio-source.js'
 import { PlayerBar } from './PlayerBar.jsx'
 
-export function GlobalPlayer({ broadcast, refresh, favorite }) {
+export function GlobalPlayer({ broadcast, refresh, favorite, label = '' }) {
   const audioRef = useRef(null)
   const snapshot = useRef(broadcast)
   useEffect(() => { snapshot.current = broadcast }, [broadcast])
@@ -25,7 +25,8 @@ export function GlobalPlayer({ broadcast, refresh, favorite }) {
   useEffect(() => {
     const audio = audioRef.current
     const current = snapshot.current?.current
-    if (!audio || !current) return
+    if (!audio) return
+    if (!current) { audio.pause(); audio.removeAttribute('src'); audio.load(); return }
     audio.src = playableAudioUrl(current.stream_url)
     audio.load()
     if (joinedRef.current) audio.play().catch(() => setError('Press play to resume the live broadcast.'))
@@ -54,13 +55,13 @@ export function GlobalPlayer({ broadcast, refresh, favorite }) {
   }
   const current = broadcast?.current
   return <PlayerBar mode="live" title={current ? current.song.title : 'Waiting for playable music'}
-    subtitle={current ? `${current.song.artist || 'Unknown artist'} · Current round · ${current.source === 'voted' ? 'Community vote' : 'Rotation line'}` : 'The broadcast starts once the library has enough songs.'}
+    subtitle={current ? `${label ? `${label} · ` : ''}${current.song.artist || 'Unknown artist'} · ${label ? `Round #${current.round}` : 'Current round'} · ${current.source === 'voted' ? 'Community vote' : 'Rotation line'}` : label ? 'The room is paused, closed or waiting to start.' : 'The broadcast starts once the library has enough songs.'}
     playing={joined} onToggle={joined ? leave : join} toggleDisabled={!current}
     toggleLabel={joined ? 'Pause the live broadcast' : 'Join the live broadcast'}
     progress={progress} duration={current?.song.duration || 0} favorite={current ? favorite : null}
     hint={current && !joined ? 'Press play to join the live broadcast. Listening live is free.' : ''} error={error}>
     <audio ref={audioRef} preload="metadata" onLoadedMetadata={() => { setError(''); synchronize(true) }}
       onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
-      onEnded={() => { void refresh() }} onError={() => setError('Audio unavailable. Refresh the page and press play again.')} />
+      onEnded={() => { void refresh() }} onError={() => { if (snapshot.current?.current) setError('Audio unavailable. Refresh the page and press play again.') }} />
   </PlayerBar>
 }

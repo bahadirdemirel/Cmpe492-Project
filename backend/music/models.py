@@ -91,3 +91,31 @@ class PlaylistSong(models.Model):
     class Meta:
         ordering = ['position', 'id']
         constraints = [models.UniqueConstraint(fields=['playlist', 'song'], name='unique_playlist_song')]
+
+
+class LocalRoom(models.Model):
+    """Private directory only. Prices, votes and financial state live on-chain."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='local_rooms')
+    title = models.CharField(max_length=120)
+    creation_key = models.CharField(max_length=66, unique=True, default=new_play_id)
+    onchain_id = models.PositiveBigIntegerField(null=True, blank=True)
+    chain_id = models.PositiveBigIntegerField()
+    contract_address = models.CharField(max_length=42)
+    chain_epoch = models.PositiveBigIntegerField()
+    invite_digest = models.CharField(max_length=64, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['chain_id', 'contract_address', 'chain_epoch', 'onchain_id'], name='unique_local_chain_room')]
+
+
+class LocalRoomMember(models.Model):
+    room = models.ForeignKey(LocalRoom, on_delete=models.CASCADE, related_name='memberships')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='local_memberships')
+    joined_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=10, choices=[('active', 'Active'), ('left', 'Left'), ('removed', 'Removed')], default='active')
+    access_nonce = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['room', 'user'], name='unique_local_room_member')]

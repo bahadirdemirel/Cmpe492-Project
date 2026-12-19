@@ -39,6 +39,43 @@ describe('CommunityJukebox three-song rounds', function () {
       payoutsComplete: data[4], startMs: data[5], endMs: data[6], votedCount: Number(data[7]) };
   }
 
+  it('buys a favorite draft atomically and preserves candidate order', async function () {
+    const { box, alice } = await started();
+    const before = await box.balanceOf(alice.address);
+    await expect(box.connect(alice).voteBatch(2, [6, 4, 5], [2, 3, 1])).to.emit(box, 'BatchVotesPurchased')
+      .withArgs(2, alice.address, ethers.ZeroAddress, [6, 4, 5], [2, 3, 1], juke('0.006'));
+    expect(await box.balanceOf(alice.address)).to.equal(before - juke('0.006'));
+    expect((await round(box, 2)).candidates).to.deep.equal([6, 4, 5]);
+    expect((await round(box, 2)).counts).to.deep.equal([2, 3, 1]);
+  });
+
+  it('rolls back every draft vote and payment when any row is invalid', async function () {
+    const { box, alice } = await started();
+    const before = await box.balanceOf(alice.address);
+    for (const [songs, quantities] of [[[4, 1], [1, 1]], [[4, 5], [1, 0]], [[4, 999], [1, 1]]]) {
+      await expect(box.connect(alice).voteBatch(2, songs, quantities)).to.revert(ethers);
+      expect(await box.balanceOf(alice.address)).to.equal(before);
+      expect((await round(box, 2)).candidates).to.deep.equal([]);
+    }
+    for (const [songs, quantities] of [[[], []], [[4, 4], [1, 1]], [[4], []], [Array.from({ length: 25 }, (_, i) => i + 1), Array(25).fill(1)]]) {
+      await expect(box.connect(alice).voteBatch(2, songs, quantities)).to.be.revertedWithCustomError(box, 'InvalidVoteBatch');
+    }
+  });
+
+  it('applies the whole delegated draft to one cumulative cap without charging the delegate', async function () {
+    const { box, alice, bob } = await started();
+    await box.connect(alice).setVotingDelegate(bob.address, 4, 3);
+    const ownerBefore = await box.balanceOf(alice.address), delegateBefore = await box.balanceOf(bob.address);
+    await expect(box.connect(bob).voteBatchFor(alice.address, 2, [4, 5], [3, 2])).to.be.revertedWithCustomError(box, 'DelegationLimitExceeded');
+    expect((await box.getDelegation(alice.address, 2))[3]).to.equal(0n);
+    expect(await box.balanceOf(alice.address)).to.equal(ownerBefore);
+    expect((await round(box, 2)).candidates).to.deep.equal([]);
+    await box.connect(bob).voteBatchFor(alice.address, 2, [4, 5], [3, 1]);
+    expect((await box.getDelegation(alice.address, 2))[3]).to.equal(4n);
+    expect(await box.balanceOf(alice.address)).to.equal(ownerBefore - juke('0.004'));
+    expect(await box.balanceOf(bob.address)).to.equal(delegateBefore);
+  });
+
   it('runs the agreed demo scenario: fixed round 1, five spread votes, top 3, tie order and a refund', async function () {
     const { box, signers } = await setup();
     const demo = signers.slice(1, 6);

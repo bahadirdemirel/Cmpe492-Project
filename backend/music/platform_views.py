@@ -113,9 +113,37 @@ class PlaylistItemView(APIView):
         return Response(playlist_data(playlist, request.user))
 
     def delete(self, request, pk, song_id):
-        playlist = get_object_or_404(Playlist, pk=pk, user=request.user)
-        playlist.items.filter(song_id=song_id).delete()
+        with transaction.atomic():
+            playlist = get_object_or_404(Playlist.objects.select_for_update(), pk=pk, user=request.user)
+            playlist.items.filter(song_id=song_id).delete()
         return Response(status=204)
+
+
+class PlaylistOrderInput(serializers.Serializer):
+    song_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=True, max_length=1000)
+
+    def validate_song_ids(self, values):
+        if len(values) != len(set(values)):
+            raise serializers.ValidationError('Each song must appear exactly once.')
+        return values
+
+
+class PlaylistOrderView(APIView):
+    def put(self, request, pk):
+        serializer = PlaylistOrderInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data['song_ids']
+        with transaction.atomic():
+            playlist = get_object_or_404(Playlist.objects.select_for_update(), pk=pk, user=request.user)
+            items = list(playlist.items.select_related('song').order_by('position', 'id'))
+            visible = {item.song_id: item for item in items if item.song.published}
+            if set(ids) != set(visible):
+                return Response({'detail': 'The playlist changed. Refresh before saving a new order.'}, status=409)
+            ordered = [visible[song_id] for song_id in ids] + [item for item in items if not item.song.published]
+            for index, item in enumerate(ordered, start=1):
+                item.position = index
+            PlaylistSong.objects.bulk_update(ordered, ['position'])
+        return Response(playlist_data(playlist, request.user))
 
 
 class SharedPlaylistView(APIView):

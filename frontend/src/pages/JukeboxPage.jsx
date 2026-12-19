@@ -1,7 +1,9 @@
 import { hexlify, randomBytes, formatUnits } from 'ethers'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useAuth } from '../auth/auth-context.js'
-import { AppHeader } from '../components/AppHeader.jsx'
+import { AppShell } from '../components/AppShell.jsx'
+import { dashboardSection } from '../music/navigation.js'
 import { GlobalPlayer } from '../components/GlobalPlayer.jsx'
 import { LiveStream } from '../components/LiveStream.jsx'
 import { PaidPlayer } from '../components/PaidPlayer.jsx'
@@ -12,6 +14,8 @@ import { TrackHeader, TrackRow } from '../components/TrackRow.jsx'
 import { HeartIcon, QuantityStepper, SearchIcon, Toasts } from '../components/ui.jsx'
 import { VotingDelegation } from '../components/VotingDelegation.jsx'
 import { YourMusic } from '../components/YourMusic.jsx'
+import { VoteDraft } from '../components/VoteDraft.jsx'
+import { draftQuote } from '../music/vote-draft.js'
 import { describeError, useWallet } from '../web3/wallet-context.js'
 import { CHAIN_ID, JUKECOIN_ADDRESS, PLAY_PRICE, VOTE_PRICE, UPLOAD_PRICE } from '../web3/config.js'
 import { readSnapshot, transactionReceipt } from '../web3/jukebox.js'
@@ -24,9 +28,13 @@ const SUCCESS = { listen: 'Listen paid directly to the uploader.', vote: 'Paid v
   setVotingDelegate: 'Voting delegation updated on-chain.', registerSong: 'Track registered on-chain.', registerSunoSong: 'Suno track registered on-chain.' }
 
 export default function JukeboxPage({ sharedPlaylist = null }) {
-  const { user, logout, authedRequest } = useAuth()
+  const { user, authedRequest } = useAuth()
   const wallet = useWallet()
-  const [tab, setTab] = useState(sharedPlaylist ? 'shared' : 'live')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = dashboardSection(searchParams.get('tab'), Boolean(sharedPlaylist))
+  const setTab = useCallback(value => setSearchParams(current => {
+    const next = new URLSearchParams(current); next.set('tab', value); return next
+  }), [setSearchParams])
   const [menuOpen, setMenuOpen] = useState(false)
   const [representedOwner, setRepresentedOwner] = useState('')
   const [songs, setSongs] = useState([])
@@ -42,6 +50,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const [toasts, setToasts] = useState([])
   const [liveError, setLiveError] = useState('')
   const [registered, setRegistered] = useState(null)
+  const [draftVersion, setDraftVersion] = useState(0)
   const [uploadKey, setUploadKey] = useState(0)
   const [now, setNow] = useState(() => performance.now())
   const [names, setNames] = useState({})
@@ -100,17 +109,23 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
     if (!action.hash) ensureWallet()
     await executeAction(action, { send: wallet.send, save, receipt: transactionReceipt, step: setStep })
     clearPending()
+    if (['voteBatch', 'voteBatchFor'].includes(action.method)) {
+      const payer = action.method === 'voteBatchFor' ? action.args[0] : user.wallet_address
+      try { localStorage.removeItem(`jukebox.vote-draft.${user.id}.${CHAIN_ID}.${JUKECOIN_ADDRESS}.${action.epoch}.${payer}`) } catch { /* Receipt remains authoritative. */ }
+      setDraftVersion(value => value + 1)
+    }
     if (action.method === 'listen') setPersonal({ track: action.song, src: action.song.remote_url })
     if (action.method === 'registerSong' || action.method === 'registerSunoSong') {
       setRegistered({ title: action.args[action.method === 'registerSunoSong' ? 2 : 1] }); setUploadKey(value => value + 1)
     }
-    notify(SUCCESS[action.method] || 'Transaction confirmed.')
+    notify(['voteBatch', 'voteBatchFor'].includes(action.method) ? 'All draft votes recorded on-chain.' : SUCCESS[action.method] || 'Transaction confirmed.')
     await refreshAll()
   }
   async function start(method, args, title, song = null) {
     ensureWallet()
     if (pendingRef.current) throw new Error('Finish or clear the pending transaction first.')
-    const action = { method, args, title, song, event: actionEvent(method), wallet: wallet.account.toLowerCase(), hash: null }
+    if (!snapshot?.epoch) throw new Error('Wait for the current deployment to load.')
+    const action = { method, args, title, song, epoch: snapshot.epoch, event: actionEvent(method), wallet: wallet.account.toLowerCase(), hash: null }
     save(action); await finish(action)
   }
 
@@ -169,6 +184,18 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
       title: !canPay ? walletProblem : reason || (!canVote ? 'Choose a valid number of votes within the paying wallet’s balance and any delegated cap.' : `Vote for ${song.title} in the next round`),
       onClick: () => run(() => voteFor(song)) }
   }
+  async function submitDraft(draft) {
+    ensureWallet()
+    const [fresh, latestSongs] = await Promise.all([readSnapshot(user.wallet_address, representedOwner), authedRequest('/library/')])
+    if (fresh.epoch !== snapshot.epoch || !fresh.supportsBatchVoting) throw new Error('The voting deployment changed. Reload and review the draft.')
+    if (representedOwner && fresh.represented?.delegate !== wallet.account?.toLowerCase()) throw new Error('Your wallet is not the selected owner’s voting delegate.')
+    const open = fresh.voting?.open && !(fresh.current?.round && fresh.voting.id > fresh.current.round + 1)
+    const quote = draftQuote(draft.entries, { songs: latestSongs, roundId: fresh.voting?.id, targetRound: draft.round,
+      open, blocked: fresh.voting?.blocked, balance: (representedOwner ? fresh.represented : fresh.delegation)?.balance,
+      remaining: representedOwner ? fresh.represented?.remaining : null, candidates: fresh.rounds.current?.candidates.map(row => row.id) })
+    await start(representedOwner ? 'voteBatchFor' : 'voteBatch', [...(representedOwner ? [representedOwner] : []), draft.round, quote.ids, quote.quantities],
+      `${quote.votes} votes across ${quote.ids.length} favorites for round #${draft.round}`)
+  }
   function listenAction(song) {
     return { label: '▶ Listen · 0.001', disabled: busy || !canPay || !activeSong(song) || wallet.balance === null || wallet.balance < PLAY_PRICE,
       title: !canPay ? walletProblem : !activeSong(song) ? 'This track belongs to another deployment.' : 'Pay 0.001 JUKE to the uploader and play this song once',
@@ -197,6 +224,13 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
       await refreshData(); notify(`${plural(songIds.length, 'song')} added to “${item.title}”.`)
     }),
     removeSong: (item, song) => run(async () => { await authedRequest(`/playlists/${item.id}/songs/${song.id}/`, { method: 'DELETE' }); await refreshData() }),
+    reorderSong: (item, index, delta) => run(async () => {
+      const ids = item.songs.map(song => song.id), other = index + delta
+      if (other < 0 || other >= ids.length) return
+      ;[ids[index], ids[other]] = [ids[other], ids[index]]
+      await authedRequest(`/playlists/${item.id}/order/`, { method: 'PUT', body: { song_ids: ids } })
+      await refreshData(); notify('Playlist order saved.')
+    }),
     toggleShare: item => run(async () => { await authedRequest(`/playlists/${item.id}/`, { method: 'PATCH', body: { is_public: !item.is_public } }); await refreshData() }),
     remove: item => run(async () => {
       if (!window.confirm(`Delete playlist “${item.title}”?`)) return
@@ -211,9 +245,11 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const tabs = [...(sharedPlaylist ? ['shared'] : []), 'live', 'library', 'playlists', 'upload']
   const toastItems = [...(busy && step ? [{ id: 'step', type: 'progress', text: step }] : []), ...toasts]
 
-  return <div className="app-shell">
-    <AppHeader tabs={tabs} tab={tab} setTab={setTab} onAir={Boolean(snapshot?.current)} user={user} onLogout={logout} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
-    <main className="app-main">
+  return <AppShell section={tab} tabs={tabs} onSectionChange={setTab} onAir={Boolean(snapshot?.current)} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+    footer={<>{personal
+      ? <PaidPlayer key={personal.src} track={personal.track} src={personal.src} onDone={() => setPersonal(null)} favorite={favoriteAction(personal.track)} />
+      : <GlobalPlayer broadcast={snapshot} refresh={refreshLive} favorite={liveSong ? favoriteAction(liveSong) : null} />}
+      <Toasts items={toastItems} dismiss={dismiss} /></>}>
       {liveError && <p className="alert-strip error" role="alert">Blockchain updates paused: {liveError}</p>}
       {!canPay && <div className="alert-strip">
         <span><strong>Live listening, favorites and playlists are ready.</strong> To vote, upload or pay for a listen: {walletProblem}</span>
@@ -263,6 +299,10 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
           <button type="button" className={`filter-button ${favoritesOnly ? 'on' : ''}`} aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(value => !value)}>
             <HeartIcon filled={favoritesOnly} />Favorites ({favoriteCount})</button>
         </div>
+        {favoritesOnly && snapshot && <VoteDraft key={`${snapshot.epoch}:${representedOwner || user.wallet_address}:${draftVersion}`}
+          storageKey={`jukebox.vote-draft.${user.id}.${CHAIN_ID}.${JUKECOIN_ADDRESS}.${snapshot.epoch}.${representedOwner || user.wallet_address}`}
+          songs={songs} snapshot={snapshot} open={votingOpen} balance={payerBalance} remaining={representedOwner ? represented?.remaining || 0 : null}
+          representedOwner={representedOwner} canPay={canPay} busy={busy} submit={draft => run(() => submitDraft(draft))} />}
         <div className="card flush"><TrackHeader />
           <ol className="track-rows">{shown.map(song => <TrackRow key={song.id} song={song} {...rowFor(song)} playing={personal?.track.id === song.id} />)}</ol>
           {!shown.length && <p className="empty-note">{!songs.length ? 'No songs yet. Register a public audio URL in Upload.' : favoritesOnly ? 'No favorites match. Tap the heart on a song to save it.' : 'No songs match your search.'}</p>}
@@ -303,10 +343,5 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
             : <p className="empty-note">No playlists yet.</p>}
         </div>
       </section>}
-    </main>
-    {personal
-      ? <PaidPlayer key={personal.src} track={personal.track} src={personal.src} onDone={() => setPersonal(null)} favorite={favoriteAction(personal.track)} />
-      : <GlobalPlayer broadcast={snapshot} refresh={refreshLive} favorite={liveSong ? favoriteAction(liveSong) : null} />}
-    <Toasts items={toastItems} dismiss={dismiss} />
-  </div>
+  </AppShell>
 }

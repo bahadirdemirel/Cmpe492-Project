@@ -106,7 +106,7 @@ export default function AdminPage() {
 
     <main className="admin-main">
       <div className="page-head"><div><h1>Admin Panel</h1>
-        <p className="card-help">Read-only view of the whole system: users, songs, money and rounds. Numbers come from the blockchain and the backend and update every few seconds.</p></div></div>
+        <p className="card-help">Overview of users, songs, JUKE transfers and global rounds. Local room payments appear as token transfers; local rounds are not included in the global totals. Numbers update every few seconds.</p></div></div>
       {error && <p className="alert-strip error" role="alert">Could not read the blockchain: {error}</p>}
 
       <dl className="admin-stats">
@@ -115,15 +115,15 @@ export default function AdminPage() {
           sub={stats && `${stats.linked_wallets} wallets linked · ${stats.new_today} new today`} />
         <Stat label="JUKE From Faucet" value={ledger ? juke(totals.minted) : '…'} sub={plural(totals.claims, 'claim')} accent="cyan" />
         <Stat label="JUKE Burned" value={ledger ? juke(totals.burned) : '…'} sub={`upload fees · ${plural(totals.uploads, 'upload')}`} />
-        <Stat label="JUKE In Voting Escrow" value={ledger ? juke(ledger.escrow) : '…'} sub="waiting to be paid out or refunded" />
+        <Stat label="JUKE In Global Voting Escrow" value={ledger ? juke(ledger.escrow) : '…'} sub="waiting to be paid out or refunded" />
         <Stat label="Paid Listens" value={ledger ? totals.listens : '…'} sub={`${juke(totals.listenAmount)} JUKE to uploaders`} />
-        <Stat label="Votes" value={ledger ? totals.votes : '…'} sub={`${juke(totals.paidOut)} JUKE to creators · ${juke(totals.refunded)} refunded`} />
-        <Stat label="JUKE In Circulation" value={ledger ? juke(ledger.supply) : '…'} sub="all wallets and the escrow" />
+        <Stat label="Global Votes" value={ledger ? totals.votes : '…'} sub={`${juke(totals.paidOut)} JUKE to creators · ${juke(totals.refunded)} refunded`} />
+        <Stat label="JUKE In Circulation" value={ledger ? juke(ledger.supply) : '…'} sub="all wallets and contracts" />
         <Stat label="Playlists" value={stats ? stats.playlists : '…'} sub={stats && `${stats.public_playlists} shared · ${plural(stats.favorites, 'favorite')}`} />
       </dl>
 
       <div className="admin-grid">
-        <section className="card"><div className="card-head"><h2>Live Broadcast</h2></div>
+        <section className="card"><div className="card-head"><h2>Global Live Broadcast</h2></div>
           <LiveRound snapshot={snapshot} now={chainNow} titleOf={titleOf} /></section>
         <div className="admin-side">
           <section className="card"><div className="card-head"><h2>Demo Users</h2></div>

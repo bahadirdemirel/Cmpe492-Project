@@ -15,6 +15,7 @@ const hardhat = join(CONTRACTS, 'node_modules', 'hardhat', 'dist', 'src', 'cli.j
 const vite = join(FRONTEND, 'node_modules', 'vite', 'bin', 'vite.js')
 const children = []
 let stopping = false
+const rpcPort = Number(new URL(RPC_URL).port || 80), apiPort = Number(new URL(API_URL).port || 80), webPort = Number(new URL(WEB_URL).port || 80)
 
 function log(message) { console.log(`[demo] ${message}`) }
 function fail(message) { console.error(`\n[demo] ${message}\n`); shutdown(1) }
@@ -65,7 +66,7 @@ async function main() {
     [hardhat, 'cd contracts; npm ci'], [vite, 'cd frontend; npm ci']]) {
     if (!existsSync(path)) throw new Error(`Missing ${path}\nRun the first-time setup from the README (${hint}).`)
   }
-  for (const port of [8545, 8000, 5173]) {
+  for (const port of [rpcPort, apiPort, webPort]) {
     if (await portInUse(port)) throw new Error(`Port ${port} is already in use. Stop the other chain/API/web server first.`)
   }
   mkdirSync(RUNTIME, { recursive: true })
@@ -74,7 +75,7 @@ async function main() {
   log('Compiling contracts...')
   run('Contract build', process.execPath, [hardhat, 'build'], { cwd: CONTRACTS })
   log('Starting a fresh local chain...')
-  start('chain', process.execPath, [hardhat, 'node', '--hostname', '127.0.0.1', '--port', '8545'], { cwd: CONTRACTS })
+  start('chain', process.execPath, [hardhat, 'node', '--hostname', '127.0.0.1', '--port', String(rpcPort)], { cwd: CONTRACTS })
   await waitFor('Chain', async () => (await fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }) })).ok)
   const provider = await localProvider()
@@ -83,14 +84,21 @@ async function main() {
   await box.waitForDeployment()
   const address = await box.getAddress()
   log(`CommunityJukebox deployed at ${address}`)
+  const localArtifact = JSON.parse(await import('node:fs/promises').then(fs => fs.readFile(join(CONTRACTS, 'artifacts/contracts/LocalJukebox.sol/LocalJukebox.json'), 'utf8')))
+  const local = await new ethers.ContractFactory(localArtifact.abi, localArtifact.bytecode, await provider.getSigner(0))
+    .deploy(address, await (await provider.getSigner(17)).getAddress(), await (await provider.getSigner(18)).getAddress())
+  await local.waitForDeployment()
+  const localAddress = await local.getAddress()
+  log(`LocalJukebox deployed at ${localAddress}; platform fees: account 17; admission signer: account 18.`)
 
   const users = await Promise.all(DEMO_USERS.map(async user => ({ ...user, signer: await provider.getSigner(user.account) })))
   const byName = Object.fromEntries(users.map(user => [user.name, user]))
   const djangoEnv = {
     DJANGO_SECRET_KEY: process.env.DJANGO_SECRET_KEY || `local-demo-${randomBytes(24).toString('hex')}`,
     DJANGO_DEBUG: 'True', DJANGO_ALLOWED_HOSTS: 'localhost,127.0.0.1',
-    CORS_ALLOWED_ORIGINS: `${WEB_URL},http://127.0.0.1:5173`, DJANGO_DB_PATH: DEMO_DB,
-    CHAIN_RPC_URL: RPC_URL, CHAIN_ID: '31337', JUKECOIN_ADDRESS: address, WALLET_LOGIN_DOMAIN: 'localhost:5173',
+    CORS_ALLOWED_ORIGINS: `${WEB_URL},http://127.0.0.1:${webPort},http://localhost:${webPort}`, DJANGO_DB_PATH: DEMO_DB,
+    CHAIN_RPC_URL: RPC_URL, CHAIN_ID: '31337', JUKECOIN_ADDRESS: address, WALLET_LOGIN_DOMAIN: new URL(WEB_URL).host,
+    LOCAL_JUKEBOX_ADDRESS: localAddress, LOCAL_ADMISSION_PRIVATE_KEY: '',
     DEMO_BOTS_FLAG: BOTS_PAUSED_FLAG,
   }
   log('Resetting the demo database and creating demo1-demo5...')
@@ -107,8 +115,8 @@ async function main() {
     await (await box.connect(owner.signer).registerSong(songUrl(n), `JukeBoxDemo${n}`, owner.name, durationMs)).wait()
   }
 
-  start('api', python, ['manage.py', 'runserver', '127.0.0.1:8000', '--noreload'], { cwd: BACKEND, env: djangoEnv })
-  start('web', process.execPath, [vite, '--port', '5173', '--strictPort'], { cwd: FRONTEND, env: {
+  start('api', python, ['manage.py', 'runserver', `127.0.0.1:${apiPort}`, '--noreload'], { cwd: BACKEND, env: djangoEnv })
+  start('web', process.execPath, [vite, '--host', new URL(WEB_URL).hostname, '--port', String(webPort), '--strictPort'], { cwd: FRONTEND, env: {
     VITE_API_URL: API_URL, VITE_JUKECOIN_ADDRESS: address, VITE_CHAIN_ID: '31337',
     VITE_CHAIN_NAME: 'Hardhat Local', VITE_CHAIN_RPC_URL: RPC_URL,
   } })
@@ -117,7 +125,7 @@ async function main() {
   // Start round 1 only now, so nobody misses the scripted part while services boot.
   await (await box.connect(users[0].signer).startBroadcast()).wait()
   start('keeper', process.execPath, [join(CONTRACTS, 'scripts', 'keeper.mjs')], { cwd: CONTRACTS,
-    env: { JUKECOIN_ADDRESS: address, CHAIN_RPC_URL: RPC_URL } })
+    env: { JUKECOIN_ADDRESS: address, LOCAL_JUKEBOX_ADDRESS: localAddress, CHAIN_RPC_URL: RPC_URL } })
   const first = await box.getRound(1)
   const roundStart = Number(first[5])
 
@@ -144,7 +152,8 @@ async function main() {
       log(`${vote.user} voted for JukeBoxDemo${vote.song} (round 2)`)
     } catch (err) { log(`Scripted vote by ${vote.user} failed: ${reason(err)}`) }
   }
-  start('bots', process.execPath, [join(import.meta.dirname, 'bots.mjs'), address], { cwd: CONTRACTS, echo: true })
+  start('bots', process.execPath, [join(import.meta.dirname, 'bots.mjs'), address], { cwd: CONTRACTS, echo: true,
+    env: { DEMO_RPC_URL: RPC_URL, DEMO_API_URL: API_URL, DEMO_WEB_URL: WEB_URL } })
 }
 
 main().catch(err => fail(err.message))

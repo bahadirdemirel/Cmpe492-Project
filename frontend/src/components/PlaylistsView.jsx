@@ -81,10 +81,14 @@ export function PlaylistsView({ playlists, library, busy, rowFor, actions }) {
           <a href={`/playlist/${item.share_token}`} target="_blank" rel="noreferrer">{window.location.origin}/playlist/{item.share_token}</a>
           <button type="button" className="btn small" onClick={() => copy(item)}>{copied === item.id ? 'Copied' : 'Copy link'}</button>
         </div>}
-        {expanded && (item.songs.length ? <div className="nested-rows"><TrackHeader extraLabel="Remove" />
-          <ol className="track-rows">{item.songs.map(song => <TrackRow key={song.id} song={song} {...rowFor(song)}
-            extra={<button type="button" className="icon-button remove" disabled={busy} aria-label={`Remove ${song.title} from ${item.title}`} title="Remove from playlist"
-              onClick={() => actions.removeSong(item, song)}>×</button>} />)}</ol></div>
+        {expanded && (item.songs.length ? <div className="nested-rows"><TrackHeader extraLabel="Order / Remove" />
+          <ol className="track-rows">{item.songs.map((song, index) => <TrackRow key={song.id} song={song} {...rowFor(song)}
+            extra={<span className="playlist-order"><button type="button" className="icon-button" disabled={busy || index === 0}
+              aria-label={`Move ${song.title} up`} onClick={() => actions.reorderSong(item, index, -1)}>↑</button>
+              <button type="button" className="icon-button" disabled={busy || index === item.songs.length - 1}
+                aria-label={`Move ${song.title} down`} onClick={() => actions.reorderSong(item, index, 1)}>↓</button>
+              <button type="button" className="icon-button remove" disabled={busy} aria-label={`Remove ${song.title} from ${item.title}`} title="Remove from playlist"
+                onClick={() => actions.removeSong(item, song)}>×</button></span>} />)}</ol></div>
           : <p className="empty-note">This playlist is empty. Use “Add songs”.</p>)}
       </article>
     })}</div>

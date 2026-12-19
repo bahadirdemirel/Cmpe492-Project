@@ -77,6 +77,7 @@ contract CommunityJukebox is JukeCoin {
     event CreatorPaid(uint256 indexed roundId, uint256 indexed songId, address indexed uploader, uint256 amount);
     event VotingDelegateSet(address indexed owner, address indexed delegate, uint256 votesPerRound, uint256 expiresAfterRound);
     event DelegatedVotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address delegate, uint256 quantity, uint256 amount);
+    event BatchVotesPurchased(uint256 indexed roundId, address indexed payer, address indexed delegate, uint256[] songIds, uint256[] quantities, uint256 amount);
 
     error InvalidSong();
     error InvalidMetadata();
@@ -88,6 +89,7 @@ contract CommunityJukebox is JukeCoin {
     error InvalidListen();
     error InvalidDelegation();
     error DelegationLimitExceeded();
+    error InvalidVoteBatch();
 
     constructor() {
         epoch = block.timestamp;
@@ -303,6 +305,36 @@ contract CommunityJukebox is JukeCoin {
         purchaseVotes(msg.sender, roundId, songId, quantity, false);
     }
 
+    function supportsBatchVoting() external pure returns (bool) { return true; }
+
+    /// @notice A favorite-song draft is one atomic wallet payment: every vote succeeds or all revert.
+    function voteBatch(uint256 roundId, uint256[] calldata songIds, uint256[] calldata quantities) external {
+        validateBatch(songIds, quantities);
+        uint256 total;
+        for (uint256 i; i < songIds.length; ++i) {
+            purchaseVotes(msg.sender, roundId, songIds[i], quantities[i], false);
+            total += quantities[i];
+        }
+        emit BatchVotesPurchased(roundId, msg.sender, address(0), songIds, quantities, total * VOTE_PRICE);
+    }
+
+    function voteBatchFor(address owner, uint256 roundId, uint256[] calldata songIds, uint256[] calldata quantities) external {
+        validateBatch(songIds, quantities);
+        uint256 total;
+        for (uint256 i; i < songIds.length; ++i) {
+            purchaseDelegated(owner, roundId, songIds[i], quantities[i]);
+            total += quantities[i];
+        }
+        emit BatchVotesPurchased(roundId, owner, msg.sender, songIds, quantities, total * VOTE_PRICE);
+    }
+
+    function validateBatch(uint256[] calldata songIds, uint256[] calldata quantities) private pure {
+        if (songIds.length == 0 || songIds.length > MAX_CANDIDATES || songIds.length != quantities.length) revert InvalidVoteBatch();
+        for (uint256 i; i < songIds.length; ++i) {
+            for (uint256 j; j < i; ++j) if (songIds[i] == songIds[j]) revert InvalidVoteBatch();
+        }
+    }
+
     /// @notice A revocable, expiring voting mandate; never a token transfer allowance.
     /// A delegate pays gas, but only the owner's explicitly capped JUKE vote budget.
     function setVotingDelegate(address delegate, uint256 votesPerRound, uint256 expiresAfterRound) external {
@@ -331,6 +363,10 @@ contract CommunityJukebox is JukeCoin {
     }
 
     function voteFor(address owner, uint256 roundId, uint256 songId, uint256 quantity) external {
+        purchaseDelegated(owner, roundId, songId, quantity);
+    }
+
+    function purchaseDelegated(address owner, uint256 roundId, uint256 songId, uint256 quantity) private {
         if (roundId == 0 || roundId != currentVotingRound()) revert VotingClosed();
         Delegation storage mandate = votingDelegations[owner];
         if (mandate.delegate != msg.sender || roundId > mandate.expiresAfterRound) revert InvalidDelegation();
