@@ -182,9 +182,13 @@ themselves just because a deadline passes.
 - **Money.** Votes for the 3 selected songs pay their uploaders. Votes for songs
   ranked 4th or lower are refunded in full.
 - **No button needed to keep music going.** After the cutoff the contract
-  already knows the next round, and the player reads it from there.
-  `advance`/`finalizeRound` only record the result and unlock payouts and
-  refunds. Anyone can call them; the local keeper does it every second.
+  already knows the next round, and the player reads it from there. If the
+  keeper misses multiple rounds, playback continues through the same three-song
+  rotation that later finalization records, without back-to-back repeats.
+  Read-only playback skips elapsed library cycles without replaying every missed
+  round. `advance`/`finalizeRound` still record results and unlock payouts and
+  refunds; voting reopens as they catch up. Anyone can call them; the local
+  keeper does it every second.
 
 **This contract requires a new deployment.** The constructor takes no arguments.
 Update API/web/keeper addresses together. Old token balances, registrations,

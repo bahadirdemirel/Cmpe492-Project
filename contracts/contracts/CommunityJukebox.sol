@@ -456,9 +456,46 @@ contract CommunityJukebox is JukeCoin {
         }
         if (nowMs >= rounds[last].endMs) {
             (uint256[] memory preview, uint256 previewVoted) = selection(last + 1);
-            return trackAt(last + 1, preview, previewVoted, rounds[last].endMs, nowMs);
+            uint256 previewEnd = rounds[last].endMs;
+            for (uint256 i; i < preview.length; ++i) previewEnd += songs[preview[i]].durationMs;
+            if (nowMs < previewEnd) return trackAt(last + 1, preview, previewVoted, rounds[last].endMs, nowMs);
+            // No later round can have votes until this pending round is recorded. Moving its
+            // tracks to the line's tail leaves a circular queue of default three-song rounds.
+            return rotationAt(lineAfter(preview), last + 2, previewEnd, nowMs);
         }
         return (0, 0, 0, last, false);
+    }
+
+    /// @dev Preview exactly the line mutation that schedule() will record for the pending round.
+    function lineAfter(uint256[] memory played) private view returns (uint256[] memory list) {
+        list = new uint256[](songCount);
+        uint256 count;
+        for (uint256 id = lineHead; id != 0; id = lineNext[id]) {
+            if (!contains(played, played.length, id)) list[count++] = id;
+        }
+        for (uint256 i; i < played.length; ++i) list[count++] = played[i];
+    }
+
+    /// @dev Skip whole library cycles arithmetically: view cost depends on the library, not
+    /// on how many rounds the keeper missed. Round boundaries still fall every three tracks,
+    /// including when the library size is not divisible by three.
+    function rotationAt(uint256[] memory list, uint256 firstRound, uint256 cursor, uint256 nowMs)
+        private view returns (uint256, uint256, uint256, uint256, bool)
+    {
+        uint256 skipped;
+        {
+            uint256 cycleMs;
+            for (uint256 i; i < list.length; ++i) cycleMs += songs[list[i]].durationMs;
+            uint256 cycles = (nowMs - cursor) / cycleMs;
+            cursor += cycles * cycleMs;
+            skipped = cycles * list.length;
+        }
+        for (uint256 i; i < list.length; ++i) {
+            uint256 end = cursor + songs[list[i]].durationMs;
+            if (nowMs < end) return (list[i], cursor, end, firstRound + (skipped + i) / SONGS_PER_ROUND, false);
+            cursor = end;
+        }
+        revert InvalidSong(); // Positive durations guarantee a match within this cycle.
     }
 
     function trackAt(uint256 roundId, uint256[] memory list, uint256 votedCount, uint256 cursor, uint256 nowMs)
@@ -469,7 +506,7 @@ contract CommunityJukebox is JukeCoin {
             if (nowMs < end) return (list[i], cursor, end, roundId, i < votedCount);
             cursor = end;
         }
-        // More than one round behind: wait for the next finalization transaction.
+        // The supplied finite round does not cover this timestamp.
         return (0, 0, 0, roundId, false);
     }
 }
