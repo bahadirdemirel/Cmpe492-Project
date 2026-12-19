@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { apiRequest } from '../api/client.js'
 import { useAuth } from '../auth/auth-context.js'
+import { LogoMark } from '../components/ui.jsx'
 import JukeboxPage from './JukeboxPage.jsx'
 
 export default function SharedPlaylistPage() {
@@ -16,15 +17,15 @@ export default function SharedPlaylistPage() {
     return () => controller.abort()
   }, [token])
   if (playlist && user && !error) return <JukeboxPage key={token} sharedPlaylist={playlist} />
-  return <main className="library shared-playlist">
-    <Link to="/dashboard">← Open Jukebox</Link>
+  return <main className="shared-playlist">
+    <Link to="/dashboard" className="brand-button"><LogoMark /><span className="brand-name">Jukebox</span><span className="brand-sub">Community Radio</span></Link>
     {error && <p className="field-error" role="alert">{error}</p>}
     {playlist ? <>
-      <h1>{playlist.title}</h1><p className="muted">Shared by {playlist.owner} · {playlist.songs.length} tracks</p>
-      <p>{restoring ? 'Restoring your session…' : <Link to="/login" state={{ from: { pathname: `/playlist/${token}` } }}>Sign in to listen or buy votes for the global broadcast</Link>}</p>
-      <ol className="track-list">{playlist.songs.map(song => <li className="track" key={song.id}>
-        <div className="track-info"><strong>{song.title}</strong><span className="muted">{song.artist}</span></div>
-      </li>)}</ol>
-    </> : !error && <p>Loading playlist…</p>}
+      <div><h1>{playlist.title}</h1><p className="card-help">Shared by {playlist.owner} · {playlist.songs.length} tracks</p></div>
+      <p>{restoring ? 'Restoring your session…' : <Link className="btn primary" to="/login" state={{ from: { pathname: `/playlist/${token}` } }}>Sign in to listen and vote</Link>}</p>
+      <div className="card flush"><ol className="track-rows">{playlist.songs.map(song => <li className="track-row" key={song.id}>
+        <div className="col-main"><strong className="track-name">{song.title}</strong><span className="track-meta">{song.artist || 'Unknown artist'}</span></div>
+      </li>)}</ol></div>
+    </> : !error && <p className="card-help">Loading playlist…</p>}
   </main>
 }

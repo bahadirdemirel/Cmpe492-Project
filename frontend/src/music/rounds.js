@@ -1,12 +1,18 @@
 // Pure helpers for the three-song round screens (tested in tests/rounds.test.js).
 
-/** 83 → "1:23" */
 /** "1 vote", "2 votes". */
 export const plural = (count, word) => `${count} ${word}${Number(count) === 1 ? '' : 's'}`
 
+/** 83 → "1:23" */
 export function formatClock(seconds) {
   const value = Math.max(0, Math.ceil(seconds))
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`
+}
+
+/** Track lengths and player times: 83 → "01:23"; missing or negative values → "00:00". */
+export function mmss(value) {
+  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 /** Where the voting window stands at `now` (ms): before the start, open, or closed for the break. */

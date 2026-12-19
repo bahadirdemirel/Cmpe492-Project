@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { playableAudioUrl } from '../music/audio-source.js'
-
-const formatTime = (seconds) =>
-  Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00'
+import { PlayerBar } from './PlayerBar.jsx'
 
 /**
- * Plays one paid track exactly once: no native controls, no seeking, no replay.
- * Calls onDone when the track ends or is stopped.
+ * Plays one paid track once: no seeking and no replay, but it can be paused.
+ * Calls onDone when the track ends or the listener goes back to the live broadcast.
  */
-export function PaidPlayer({ track, src, onDone }) {
+export function PaidPlayer({ track, src, onDone, favorite }) {
   const audioRef = useRef(null)
-  const [progress, setProgress] = useState({ current: 0, duration: 0 })
+  const [progress, setProgress] = useState({ current: 0, duration: track.duration || 0 })
+  const [playing, setPlaying] = useState(false)
   const [needsGesture, setNeedsGesture] = useState(false)
   const [error, setError] = useState('')
 
@@ -21,47 +20,24 @@ export function PaidPlayer({ track, src, onDone }) {
     })
   }, [src])
 
-  const start = () => {
+  function toggle() {
+    const audio = audioRef.current
+    if (!audio) return
     setNeedsGesture(false)
-    audioRef.current?.play()
+    if (audio.paused) audio.play().catch(() => setError('Playback could not start. Press play again.'))
+    else audio.pause()
   }
 
-  return (
-    <footer className="player">
-      <div className="track-info">
-        <span className="muted">Now playing (paid, 1 play)</span>
-        <span className="track-title">
-          {track.title}
-          {track.artist && ` · ${track.artist}`}
-        </span>
-      </div>
-      <div className="player-controls">
-        {needsGesture ? (
-          <button type="button" className="button accent" onClick={start}>
-            Start playback
-          </button>
-        ) : (
-          <>
-            <progress max={progress.duration || 1} value={progress.current} aria-label="Playback progress" />
-            <span className="muted player-time">
-              {formatTime(progress.current)} / {formatTime(progress.duration)}
-            </span>
-          </>
-        )}
-        <button type="button" className="button" onClick={onDone}>
-          Stop
-        </button>
-      </div>
-      {error && <p className="field-error">{error}</p>}
-      <audio
-        ref={audioRef}
-        src={playableAudioUrl(src)}
-        preload="auto"
-        onTimeUpdate={(e) => setProgress({ current: e.currentTarget.currentTime, duration: e.currentTarget.duration })}
-        onLoadedMetadata={(e) => setProgress({ current: 0, duration: e.currentTarget.duration })}
-        onEnded={onDone}
-        onError={() => setError('The audio could not be loaded. The stream link may have expired.')}
-      />
-    </footer>
-  )
+  return <PlayerBar mode="ondemand" title={track.title} subtitle={`${track.artist || 'Unknown artist'} · Paid listen, plays once`}
+    playing={playing} onToggle={toggle} toggleLabel={playing ? 'Pause' : 'Play'}
+    progress={progress.current} duration={progress.duration} favorite={favorite}
+    hint={needsGesture ? 'Your listen is paid. Press play to start it.' : ''} error={error}
+    extra={<button type="button" className="back-live" onClick={onDone}>Back to Live</button>}>
+    <audio ref={audioRef} src={playableAudioUrl(src)} preload="auto"
+      onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+      onTimeUpdate={(e) => setProgress({ current: e.currentTarget.currentTime, duration: e.currentTarget.duration })}
+      onLoadedMetadata={(e) => setProgress({ current: 0, duration: e.currentTarget.duration })}
+      onEnded={onDone}
+      onError={() => setError('The audio could not be loaded. The stream link may have expired.')} />
+  </PlayerBar>
 }

@@ -1,4 +1,4 @@
-import { Contract, JsonRpcProvider } from 'ethers'
+import { Contract, JsonRpcProvider, toBeHex, zeroPadValue } from 'ethers'
 import { CHAIN_ID, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS } from './config.js'
 
 const provider = new JsonRpcProvider(CHAIN_RPC_URL, undefined, { cacheTimeout: -1 })
@@ -128,7 +128,7 @@ export async function readSnapshot(account, representedOwner) {
   return { epoch, blockNumber: block.number, started: lastFinalized > 0, songs,
     stats, delegation, represented, supportsSunoImport, lastFinalizedRound: lastFinalized,
     serverEpoch, receivedAt: performance.now(), current: entry, schedule, voting, line: line.map(Number), activity,
-    rounds: { current, previous },
+    rounds: { current, previous, earlier },
     nextFinalize: finalizable ? lastFinalized + 1 : null,
     payoutRound: lastFinalized && payoutValue <= finalizedValue ? Number(payoutValue) : null }
 }
@@ -140,6 +140,40 @@ export async function readArchive(roundId, account) {
   const options = { blockTag: snapshot.blockNumber }
   const [round, stats] = await Promise.all([readRound(contract, roundId, account, options), readStats(contract, roundId, options)])
   return { round, stats, epoch: snapshot.epoch }
+}
+
+/**
+ * All-time totals for some songs, read from the contract's events: paid listens, votes received,
+ * JUKE paid to the uploader (listens plus creator payouts) and every round slot with its start time.
+ * Call after readSnapshot, which loads the song durations used to time each slot.
+ */
+export async function readSongHistory(ids) {
+  const history = new Map(ids.map(id => [id, { listens: 0, votes: 0, earned: 0n, slots: [] }]))
+  if (!ids.length || !JUKECOIN_ADDRESS) return history
+  const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
+  const topic = name => contract.interface.getEvent(name).topicHash
+  const songTopics = ids.map(id => zeroPadValue(toBeHex(id), 32))
+  const logs = topics => provider.getLogs({ address: JUKECOIN_ADDRESS, fromBlock: 0, toBlock: 'latest', topics })
+  const [listens, votes, payouts, rounds] = await Promise.all([
+    logs([topic('ListenPaid'), null, songTopics]), logs([topic('VotesPurchased'), null, songTopics]),
+    logs([topic('CreatorPaid'), null, songTopics]), logs([topic('RoundFinalized')]),
+  ])
+  const each = (list, apply) => list.forEach(log => {
+    const args = contract.interface.parseLog(log).args, item = history.get(Number(args.songId))
+    if (item) apply(item, args)
+  })
+  each(listens, (item, args) => { item.listens += 1; item.earned += args.amount })
+  each(votes, (item, args) => { item.votes += Number(args.quantity) })
+  each(payouts, (item, args) => { item.earned += args.amount })
+  for (const log of rounds) {
+    const args = contract.interface.parseLog(log).args
+    let cursor = Number(args.startMs)
+    for (const id of args.selected.map(Number)) {
+      history.get(id)?.slots.push({ round: Number(args.roundId), startsAt: cursor })
+      cursor += (songs.get(id)?.duration || 0) * 1000
+    }
+  }
+  return history
 }
 
 export async function transactionReceipt(hash, expectedEvent, account, action) {

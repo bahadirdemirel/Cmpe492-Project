@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { playableAudioUrl } from '../music/audio-source.js'
+import { PlayerBar } from './PlayerBar.jsx'
 
-const formatTime = value => `${Math.floor(Math.max(0, value) / 60)}:${String(Math.floor(Math.max(0, value) % 60)).padStart(2, '0')}`
-
-export function GlobalPlayer({ broadcast, refresh }) {
+export function GlobalPlayer({ broadcast, refresh, favorite }) {
   const audioRef = useRef(null)
   const snapshot = useRef(broadcast)
   useEffect(() => { snapshot.current = broadcast }, [broadcast])
@@ -29,7 +28,7 @@ export function GlobalPlayer({ broadcast, refresh }) {
     if (!audio || !current) return
     audio.src = playableAudioUrl(current.stream_url)
     audio.load()
-    if (joinedRef.current) audio.play().catch(() => setError('Click Join live to resume audio.'))
+    if (joinedRef.current) audio.play().catch(() => setError('Press play to resume the live broadcast.'))
   }, [entryId])
 
   useEffect(() => {
@@ -45,29 +44,23 @@ export function GlobalPlayer({ broadcast, refresh }) {
     setJoined(true)
     if (audio.error) { audio.src = playableAudioUrl(snapshot.current.current.stream_url); audio.load() }
     synchronize(true)
-    try { await audio.play() } catch { setError('Playback could not start. Check the connection and try Join live again.') }
+    try { await audio.play() } catch { setError('Playback could not start. Check the connection and press play again.') }
   }
+  // Pausing only mutes this browser: the broadcast and the round clock keep running.
   function leave() {
     joinedRef.current = false
     setJoined(false)
     audioRef.current?.pause()
   }
   const current = broadcast?.current
-  return <footer className="player global-player">
-    <div className="track-info">
-      <span className="live-label">● GLOBAL JUKEBOX</span>
-      <strong>{current ? current.song.title : 'Waiting for playable music'}</strong>
-      {current && <span className="muted">{current.song.artist || 'Unknown artist'} · Round #{current.round} · {current.source === 'voted' ? 'Community vote' : 'Rotation line'}</span>}
-    </div>
-    <div className="player-controls">
-      <progress value={progress} max={current?.song.duration || 1} aria-label="Live playback progress" />
-      <span className="player-time muted">{formatTime(progress)} / {formatTime(current?.song.duration || 0)}</span>
-      <button className="button accent" disabled={!current} onClick={join}>{joined ? 'Rejoin live' : 'Join live'}</button>
-      {joined && <button className="button" onClick={leave}>Stop listening</button>}
-    </div>
-    {error && <p className="field-error" role="alert">{error}</p>}
+  return <PlayerBar mode="live" title={current ? current.song.title : 'Waiting for playable music'}
+    subtitle={current ? `${current.song.artist || 'Unknown artist'} · Current round · ${current.source === 'voted' ? 'Community vote' : 'Rotation line'}` : 'The broadcast starts once the library has enough songs.'}
+    playing={joined} onToggle={joined ? leave : join} toggleDisabled={!current}
+    toggleLabel={joined ? 'Pause the live broadcast' : 'Join the live broadcast'}
+    progress={progress} duration={current?.song.duration || 0} favorite={current ? favorite : null}
+    hint={current && !joined ? 'Press play to join the live broadcast. Listening live is free.' : ''} error={error}>
     <audio ref={audioRef} preload="metadata" onLoadedMetadata={() => { setError(''); synchronize(true) }}
       onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
-      onEnded={() => { void refresh() }} onError={() => setError('Audio unavailable. Refresh the broadcast and rejoin.')} />
-  </footer>
+      onEnded={() => { void refresh() }} onError={() => setError('Audio unavailable. Refresh the page and press play again.')} />
+  </PlayerBar>
 }
