@@ -117,6 +117,10 @@ The panel is read-only and updates every few seconds:
   their own transaction types (Room fee to the platform treasury, Room vote,
   Room payout, Room refund) with the room's name. They are kept out of the
   global numbers, charts and round results.
+  Names come only from the current network and contract epoch. If the local
+  RPC is unavailable, global statistics remain readable and room IDs are used
+  until names can be verified. Local payment history retries automatically
+  after a connection failure, including payments from earlier blocks.
 - **Charts:** votes and paid listens per round, top songs by votes and top
   uploaders by JUKE earned.
 - **Past round results, rotation line and system health** (keeper and payment

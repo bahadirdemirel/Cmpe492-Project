@@ -9,6 +9,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from music import local_chain
+from music.chain import ChainError
 from music.models import Favorite, LocalRoom, Playlist
 
 User = get_user_model()
@@ -42,11 +44,17 @@ class AdminStatsView(AdminPanelView):
 
 
 def local_rooms():
-    """The local jukebox contract (its events are read from the chain) and room names by on-chain id."""
+    """Name rooms only in the current network and contract epoch; unknown names fall back to room ids."""
     address = settings.LOCAL_JUKEBOX_ADDRESS.lower()
     if not address:
         return {'local_jukebox': None, 'room_names': {}}
-    rooms = LocalRoom.objects.filter(contract_address__iexact=address, onchain_id__isnull=False)
+    try:
+        config = local_chain.configuration()
+    except ChainError:
+        # An unavailable local RPC must not hide the global statistics or reuse stale room names.
+        return {'local_jukebox': address, 'room_names': {}}
+    rooms = LocalRoom.objects.filter(chain_id=config['chain_id'], chain_epoch=config['chain_epoch'],
+                                     contract_address__iexact=config['contract_address'], onchain_id__isnull=False)
     return {'local_jukebox': address, 'room_names': {str(room_id): title for room_id, title in rooms.values_list('onchain_id', 'title')}}
 
 
