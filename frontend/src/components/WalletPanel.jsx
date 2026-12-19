@@ -4,11 +4,11 @@ import { useAuth } from '../auth/auth-context.js'
 import { describeError, useWallet } from '../web3/wallet-context.js'
 import { CHAIN_ID, CHAIN_NAME, CHAIN_RPC_URL, LOCAL_CHAIN } from '../web3/config.js'
 
-// Below this, the local demo tops the wallet up with test ETH for transaction fees.
+// A claim is a transaction: below this the wallet cannot pay its fee.
 const LOW_GAS = parseUnits('0.01', 18)
 const amount = (value, digits) => value === null ? '—' : Number(formatUnits(value, 18)).toLocaleString(undefined, { maximumFractionDigits: digits })
 
-/** Wallet status and actions: connect, switch network, link, claim JUKE and (local demo) test ETH. Lives in the account menu. */
+/** Wallet status and actions: connect, switch network, link, get JukeCoin and (local demo) get test ETH. Lives in the account menu. */
 export function WalletPanel() {
   const wallet = useWallet()
   const { user, walletSession, authedRequest } = useAuth()
@@ -16,15 +16,11 @@ export function WalletPanel() {
   const [message, setMessage] = useState('')
   const faucetLoaded = wallet.balance !== null && wallet.chainTimestamp !== null
   const linkedHere = Boolean(user.wallet_address && wallet.account?.toLowerCase() === user.wallet_address.toLowerCase())
-  const needsGas = LOCAL_CHAIN && wallet.ethBalance !== null && wallet.ethBalance < LOW_GAS
-  async function topUpGas() {
-    if (!linkedHere) throw new Error('Link this wallet to your account first, so the demo can send it test ETH for fees.')
+  const needsGas = wallet.ethBalance !== null && wallet.ethBalance < LOW_GAS
+  // The backend adds exactly 100 test ETH per click (local Hardhat chain only).
+  async function getTestEth() {
     await authedRequest('/dev/gas/', { method: 'POST' })
-  }
-  async function claim() {
-    // A claim is a transaction, so a fresh wallet first needs a little ETH for its fee (local demo only).
-    if (needsGas) await topUpGas()
-    await wallet.claim()
+    await wallet.refresh()
   }
   async function run(action, success) {
     setBusy(true); setMessage('')
@@ -46,12 +42,17 @@ export function WalletPanel() {
           <div><dt>{LOCAL_CHAIN ? 'Test ETH (fees)' : 'ETH (fees)'}</dt><dd>{amount(wallet.ethBalance, 4)}</dd></div>
         </dl>
         <div className="button-row">
-          <button type="button" className="btn" disabled={busy || !wallet.canClaim} onClick={() => run(claim, 'Claim confirmed. Your balance refreshes automatically.')}>{!faucetLoaded ? 'Checking faucet…' : wallet.canClaim ? `Claim 1000 JUKE${needsGas ? ' + test ETH' : ''}` : 'Faucet on cooldown'}</button>
-          {needsGas && linkedHere && <button type="button" className="btn" disabled={busy} onClick={() => run(topUpGas, 'Test ETH added for fees. The balance refreshes in a few seconds.')}>Get test ETH</button>}
+          {LOCAL_CHAIN && linkedHere && <button type="button" className="btn" disabled={busy}
+            onClick={() => run(getTestEth, '100 test ETH added to your wallet.')}>Get Test 100 ETH</button>}
+          <button type="button" className="btn" disabled={busy || !faucetLoaded || !wallet.canClaim || needsGas}
+            onClick={() => run(wallet.claim, '1000 JukeCoin added. Your balance refreshes automatically.')}>{faucetLoaded ? 'Get 1000 JukeCoin' : 'Checking faucet…'}</button>
           {!user.wallet_address && <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => walletSession(wallet, 'link'), 'Wallet linked.')}>Link wallet to account</button>}
         </div>
-        {needsGas && !linkedHere && <p className="card-help small">This wallet has no ETH for fees. Link it to your account, then the faucet adds test ETH (local demo only).</p>}
-        {faucetLoaded && !wallet.canClaim && <p className="card-help small">Already claimed. Next claim: {new Date(wallet.nextClaimAt * 1000).toLocaleString()}.</p>}
+        {needsGas && faucetLoaded && wallet.canClaim && <p className="card-help small">
+          {LOCAL_CHAIN && linkedHere ? 'Getting JukeCoin needs a small ETH fee. Get test ETH first.'
+            : LOCAL_CHAIN ? 'Getting JukeCoin needs a small ETH fee. Link this wallet to your account, then use Get Test 100 ETH.'
+            : 'Getting JukeCoin needs a small ETH fee. Add some ETH to this wallet first.'}</p>}
+        {faucetLoaded && !wallet.canClaim && <p className="card-help small">JukeCoin already claimed today. Next claim: {new Date(wallet.nextClaimAt * 1000).toLocaleString()}.</p>}
         {user.wallet_address && !linkedHere && <p className="field-error">Switch MetaMask to your linked wallet: <span className="mono">{user.wallet_address}</span></p>}
       </>}
     <p className="card-help small">Payments come straight from your wallet. There is no platform deposit or stored balance.</p>

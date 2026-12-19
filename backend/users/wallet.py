@@ -17,6 +17,9 @@ from rest_framework.response import Response
 from .models import User, WalletChallenge, ethereum_address_validator
 from .views import token_response
 
+# Admin accounts only watch the system: without a wallet they cannot vote, pay for listens or upload.
+ADMIN_WALLET_ERROR = 'Admin accounts cannot link a wallet.'
+
 
 class WalletNamesView(APIView):
     """Usernames of wallet-linked accounts, so signed-in users see names instead of addresses."""
@@ -42,6 +45,8 @@ class WalletChallengeView(APIView):
             raise ValidationError('Unknown wallet action.')
         if intent == 'link' and not request.user.is_authenticated:
             raise PermissionDenied('Sign in before linking a wallet.')
+        if intent == 'link' and request.user.is_staff:
+            raise PermissionDenied(ADMIN_WALLET_ERROR)
         now = timezone.now()
         user = request.user if intent == 'link' else None
         # Include the intended account in the signed message to prevent login/link substitution.
@@ -87,6 +92,8 @@ class WalletVerifyView(WalletChallengeView):
                     raise ValidationError('Wallet challenge was already used.')
                 if challenge.user_id:
                     user = User.objects.get(pk=challenge.user_id)
+                    if user.is_staff:
+                        raise PermissionDenied(ADMIN_WALLET_ERROR)
                     if user.wallet_address and user.wallet_address != recovered:
                         raise ValidationError('This account already has a linked wallet.')
                     user.wallet_address = recovered
