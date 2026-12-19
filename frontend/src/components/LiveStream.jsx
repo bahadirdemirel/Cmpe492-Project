@@ -4,7 +4,7 @@ import { TrackRow } from './TrackRow.jsx'
 import { Equalizer, FavoriteButton } from './ui.jsx'
 
 /** One song card; the current and the next round use the same look. */
-function SongCard({ index, title, artist, duration, badge, highlight, playing, votes, maxVotes, favorite, vote, foot }) {
+export function SongCard({ index, title, artist, duration, badge, highlight, playing, votes, maxVotes, favorite, vote, foot }) {
   return <article className={`slot ${highlight ? 'voted' : ''} ${playing ? 'now' : ''}`}>
     <div className="slot-top">
       <span className="slot-number">{playing ? <Equalizer playing /> : index + 1}</span>

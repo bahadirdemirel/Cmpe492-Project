@@ -21,7 +21,7 @@ export function RoomMembers({ room, closed, canPay, busy, request, transact, run
   return <section className="card room-members"><h2>Room members {data ? `(${data.count})` : ''}</h2>
     <p>Removing a member blocks rejoining with the current invite. Allowing rejoin lets them use the current invite again. Their purchased votes, refund rights and round cap stay recorded.</p>
     {error && <p className="field-error">{error}</p>}
-    <ul className="track-list compact">{data?.members.map(member => <li className="track" key={member.id}>
+    <ul className="plain-rows">{data?.members.map(member => <li key={member.id}>
       <div><strong>{member.username}{member.is_owner ? ' · owner' : ''}</strong><p>{member.status} · {member.wallet_address || 'No linked wallet'}{member.onchain_member ? ' · voting enabled' : ''}</p></div>
       {!member.is_owner && (member.status === 'removed' ? <button className="button" disabled={busy || closed || (member.wallet_address && !canPay)}
         onClick={() => run(() => allow(member))}>Allow rejoin</button> : <button className="button" disabled={busy || closed || (member.wallet_address && !canPay)}

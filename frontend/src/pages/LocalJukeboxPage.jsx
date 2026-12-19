@@ -3,8 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { formatUnits } from 'ethers'
 import { useAuth } from '../auth/auth-context.js'
 import { useWallet, describeError } from '../web3/wallet-context.js'
-import { WalletPanel } from '../components/WalletPanel.jsx'
+import { AppShell } from '../components/AppShell.jsx'
 import { GlobalPlayer } from '../components/GlobalPlayer.jsx'
+import { LocalRoomBroadcast } from '../components/LocalRoomBroadcast.jsx'
 import { LocalRoomEditor } from '../components/LocalRoomEditor.jsx'
 import { RoomMembers } from '../components/RoomMembers.jsx'
 import { parseInvite } from '../music/local-rooms.js'
@@ -27,13 +28,13 @@ export default function LocalJukeboxPage() {
     authedRequest('/local/config/').then(value => { if (active) setConfig(value) }).catch(error => { if (active) setError(error.message) })
     return () => { active = false }
   }, [authedRequest])
-  if (!config) return <main className="app-main local-workspace"><Link to="/dashboard">← Global jukebox</Link><h1>Local jukebox</h1>
-    {error ? <p className="field-error" role="alert">{error}</p> : <p>Loading rooms…</p>}</main>
+  if (!config) return <AppShell section="local"><section className="page"><h1>Local jukebox</h1>
+    {error ? <p className="field-error" role="alert">{error}</p> : <p className="card-help" role="status">Loading rooms…</p>}</section></AppShell>
   return <LocalWorkspace key={`${user.id}:${config.contract_address}:${config.chain_epoch}:${route.roomId || route.invite || 'list'}`} config={config} />
 }
 
 function LocalWorkspace({ config }) {
-  const { user, authedRequest, logout } = useAuth(), wallet = useWallet(), navigate = useNavigate()
+  const { user, authedRequest } = useAuth(), wallet = useWallet(), navigate = useNavigate()
   const location = useLocation()
   const { roomId, invite } = useParams()
   const [rooms, setRooms] = useState([]), [library, setLibrary] = useState([]), [playlists, setPlaylists] = useState([])
@@ -41,6 +42,7 @@ function LocalWorkspace({ config }) {
   const [title, setTitle] = useState(''), [joinCode, setJoinCode] = useState(invite || ''), [inviteCode, setInviteCode] = useState(location.state?.inviteCode || '')
   const [quantity, setQuantity] = useState('1'), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('')
   const [historySession, setHistorySession] = useState(''), [historyRound, setHistoryRound] = useState(''), [history, setHistory] = useState(null)
+  const [showCreate, setShowCreate] = useState(false)
   const actionLock = useRef(false), pollLock = useRef(false)
   const key = `jukebox.local-action.${user.id}.${config.contract_address}.${config.chain_epoch}`
   const [pending, setPending] = useState(() => { try { return parseLocalAction(localStorage.getItem(key)) } catch { return null } })
@@ -146,32 +148,45 @@ function LocalWorkspace({ config }) {
   const validQuantity = Number.isInteger(votes) && votes >= 1 && votes <= 1000
   const songTitle = id => library.find(song => song.onchain_id === id)?.title || `Song #${id}`
   const codeLink = code => `${window.location.origin}/local/join/${code}`
-  return <div className="app-shell local-shell"><header className="app-header"><div className="header-inner"><Link className="brand-name" to="/local">Local jukebox</Link>
-    <nav className="button-row" aria-label="Local navigation"><Link className="btn" to="/dashboard">Global jukebox</Link><Link className="btn" to="/transactions">Transactions</Link><span>{user.username}</span><button className="btn" onClick={logout}>Log out</button></nav></div></header>
-    <main className="app-main local-workspace"><details className="card fold"><summary>Wallet</summary><WalletPanel /></details>
+  function voteAction(id) {
+    const blocked = snapshot.blocked.includes(id)
+    return { label: blocked ? 'Vote later' : `Vote +${quantity || 1}`, muted: blocked,
+      disabled: blocked || busy || !canPay || !snapshot.member || !snapshot.voting.open || !validQuantity ||
+        (snapshot.round?.spent || 0) + votes > snapshot.rules.maxVotes || wallet.balance === null || wallet.balance < BigInt(validQuantity ? votes : 0) * snapshot.rules.votePrice,
+      title: blocked ? 'This song played in the preceding round.' : !snapshot.member ? 'Enable voting for your wallet first.' : undefined,
+      onClick: () => run(async () => {
+        await approve(BigInt(votes) * snapshot.rules.votePrice)
+        await transact('vote', [visibleRoom.onchain_id, snapshot.session, snapshot.voting.id, id, votes])
+      }) }
+  }
+  return <AppShell section="local" onAir={Boolean(running && snapshot?.current)} mainClassName="local-workspace"
+    footer={visibleRoom && <GlobalPlayer broadcast={snapshot} refresh={refreshRoom} label={`LOCAL JUKEBOX · ${visibleRoom.title}`} />}>
       {error && <p className="field-error" role="alert">{error}</p>}{notice && <p className="field-success" role="status">{notice}</p>}
       {pending && <article className="panel"><h2>Saved room transaction</h2><p>{pending.method} · {pending.hash || 'Awaiting wallet confirmation'}</p>
         <button className="button accent" disabled={busy} onClick={() => run(() => finish(pendingRef.current))}>Check / continue saved action</button>
         <button className="button" disabled={busy} onClick={() => { if (!pending.hash || window.confirm('Check the transaction before clearing it. Room creation can also be recovered from My rooms. Clear this record?')) clear() }}>Clear saved action</button></article>}
       {!roomId ? <>
-        <section className="panel"><h1>Join a local jukebox</h1><p>Enter the invitation code or link from the room owner.</p>
-          <form className="toolbar" onSubmit={event => { event.preventDefault(); void run(join) }}>
+        <section className="page"><div className="page-head"><div><h1>Local jukebox</h1>
+          <p className="card-help">Your own broadcast, shared with the people you invite.</p></div>
+          <button className="btn primary" disabled={busy} onClick={() => setShowCreate(value => !value)}>{showCreate ? 'Cancel setup' : '+ Create local jukebox'}</button></div></section>
+        <section className="card"><div className="card-head"><div><h2>Join with an invite</h2><p className="card-help">Enter the code or link from the room owner.</p></div></div>
+          <form className="input-row" onSubmit={event => { event.preventDefault(); void run(join) }}>
             <input aria-label="Room invitation code or link" required value={joinCode} onChange={event => setJoinCode(event.target.value)} placeholder="Invitation code or link" />
             <button className="button accent" disabled={busy}>Join room</button></form></section>
-        <section><h2>My rooms</h2>{!rooms.length && <p>You have not created or joined a room yet.</p>}
-          <ul className="track-list">{rooms.map(item => <li className="track" key={item.id}><div><strong>{item.title}</strong><p>{item.is_owner ? 'You own this room' : `Hosted by ${item.owner}`}</p></div>
+        <section className="page"><h2>My rooms</h2>{!rooms.length && <div className="card empty-card"><p>You have not created or joined a room yet.</p></div>}
+          <ul className="playlist-list room-list">{rooms.map(item => <li className="card" key={item.id}><div className="playlist-head"><div className="playlist-info"><h2>{item.title}</h2><p className="card-help">{item.is_owner ? 'You own this room' : `Hosted by ${item.owner}`}</p></div>
             {item.onchain_id ? <Link className="button" to={`/local/rooms/${item.id}`}>Open room</Link> : <button className="button" disabled={busy || !canPay} onClick={() => run(async () => {
-              if (!await activateDraft(item)) { setTitle(item.title); setNotice('This room has not been paid for yet. Complete the creation form below.') }
-            })}>Recover creation</button>}</li>)}</ul></section>
-        <section className="panel"><h2>Create a local jukebox · {formatUnits(config.creation_price, 18)} JUKE</h2>
-          <p>One payment from your wallet to the platform. The room stays available until you close it; joining and live listening are free.</p>
-          <p className="muted">An invite controls access in this app. Song URLs and on-chain activity remain public.</p>
-          <label>Room name<input maxLength="120" value={title} disabled={busy} onChange={event => setTitle(event.target.value)} /></label>
+              if (!await activateDraft(item)) { setTitle(item.title); setShowCreate(true); setNotice('This room has not been paid for yet. Complete the creation form below.') }
+            })}>Recover creation</button>}</div></li>)}</ul></section>
+        {showCreate && <section className="card room-setup"><div><h2>Create a local jukebox</h2>
+          <p className="card-help">One payment of {formatUnits(config.creation_price, 18)} JUKE to the platform. Your room stays open until you close it.</p></div>
+          <p className="card-help small">Joining and live listening are free. An invite controls app access; song URLs and on-chain activity remain public.</p>
+          <label className="field-label">Room name<input maxLength="120" value={title} disabled={busy} onChange={event => setTitle(event.target.value)} /></label>
           {library.length > 0 && <LocalRoomEditor library={library} playlists={playlists} disabled={busy} canSubmit={canPay}
             submit={selection => run(() => createRoom(selection))} label="Create room from wallet" />}
-        </section>
+        </section>}
       </> : !visibleRoom ? <p>Loading the room…</p> : !visibleRoom.onchain_id ? <p>This room is awaiting creation. <Link to="/local">Recover setup</Link></p> : <>
-        <section><Link to="/local">← My rooms</Link><h1>{visibleRoom.title}</h1><p>Hosted by {visibleRoom.owner} · Session #{snapshot?.session}</p>
+        <section className="page"><div className="page-head"><div><Link className="card-help small" to="/local">← My rooms</Link><h1>{visibleRoom.title}</h1><p className="card-help">Hosted by {visibleRoom.owner} · Session #{snapshot?.session}</p></div></div>
           {!owner && <button className="button" disabled={busy || (snapshot?.member && !canPay)} onClick={() => run(async () => {
             if (!window.confirm('Leave this room? Your existing votes and refund rights stay recorded. You can rejoin with a valid invite.')) return
             if (snapshot?.member) await transact('leaveRoom', [visibleRoom.onchain_id])
@@ -196,20 +211,7 @@ function LocalWorkspace({ config }) {
               <button className="button" onClick={() => run(async () => { await navigator.clipboard.writeText(codeLink(inviteCode)); setNotice('Invitation copied.') })}>Copy link</button></div>}
           </>}
         </section>
-        {running && <section className="panel"><h2>Vote for local round #{snapshot.voting.id}</h2>
-          <p>{snapshot.voting.open ? 'Voting is open. Highest votes play first; excluded votes return to their paying wallet.' : 'Voting is closed. Live playback continues while round updates finish.'}</p>
-          <p>Projected next round: {snapshot.voting.projected.map(songTitle).join(' → ')}</p>
-          <label>Votes per transaction<input type="number" min="1" max="1000" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
-          <p>{snapshot.round?.spent || 0}/{snapshot.rules.maxVotes} votes used this round.</p>
-          <ol className="track-list">{snapshot.playlist.map(id => {
-            const candidate = snapshot.round?.candidates.find(item => item.id === id)
-            return <li className="track" key={id}><div><strong>{songTitle(id)}</strong><p>{candidate?.votes || 0} votes · yours: {candidate?.mine || 0}</p></div>
-              {snapshot.blocked.includes(id) ? <span className="badge plain">Vote in a later round</span> : <button className="button accent" disabled={busy || !canPay || !snapshot.member || !snapshot.voting.open || !validQuantity ||
-                (snapshot.round?.spent || 0) + votes > snapshot.rules.maxVotes || wallet.balance < BigInt(votes) * snapshot.rules.votePrice} onClick={() => run(async () => {
-                  await approve(BigInt(votes) * snapshot.rules.votePrice)
-                  await transact('vote', [visibleRoom.onchain_id, snapshot.session, snapshot.voting.id, id, votes])
-                })}>Vote +{quantity || 1}</button>}</li>
-          })}</ol></section>}
+        {running && <LocalRoomBroadcast snapshot={snapshot} library={library} quantity={quantity} setQuantity={setQuantity} voteAction={voteAction} />}
         {owner && snapshot && !running && !snapshot.closed && <section className="panel"><h2>Playlist & room rules</h2>
           <p>Saving starts a new session version. Unselected votes from the paused session are refunded under that session’s original rules.</p>
           <LocalRoomEditor key={`${roomId}:${snapshot.session}`} library={library} playlists={playlists} initial={snapshot} disabled={busy} canSubmit={canPay}
@@ -233,6 +235,5 @@ function LocalWorkspace({ config }) {
           })}>Process room payments / refunds</button>}
         </section>}
       </>}
-    </main>{visibleRoom && <GlobalPlayer broadcast={snapshot} refresh={refreshRoom} label={`LOCAL JUKEBOX · ${visibleRoom.title}`} />}
-  </div>
+  </AppShell>
 }

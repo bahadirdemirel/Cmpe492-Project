@@ -1,6 +1,10 @@
 /* Jukebox · Community Radio — dark broadcast theme. Plain CSS and system fonts only, so the app works offline. */
 
 /* Local rooms and wallet activity share the global cards and action controls. */
+.room-list { padding: 0; margin: 0; list-style: none; }
+.room-setup { display: grid; gap: 1.25rem; }
+.check-field { display: flex; align-items: center; gap: 0.6rem; font-size: 0.85rem; color: var(--muted); }
+.local-workspace .lineup { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
 .local-workspace, .local-workspace section, .vote-draft, .room-members, .transaction-history { display: grid; gap: 1rem; }
 .local-workspace .panel { padding: 1.25rem 1.4rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
 .local-workspace .stack-form { display: grid; gap: 1rem; }

@@ -100,9 +100,9 @@ export async function confirmLocalAction(config, action) {
   if (!event) throw new Error('Expected room event is missing from this receipt.')
   return event
 }
-export async function readLocalRound(config, roomId, generation, roundId, account) {
+export async function readLocalRound(config, roomId, generation, roundId, account, options = {}) {
   const box = await localReader(config)
-  const data = await box.getRound(roomId, generation, roundId, account || ZeroAddress)
+  const data = await box.getRound(roomId, generation, roundId, account || ZeroAddress, options)
   return { id: roundId, candidates: data.candidates.map((id, i) => ({ id: Number(id), votes: Number(data.counts[i]), mine: Number(data.yours[i]) })),
     selected: data.selected.map(Number), finalized: data.finalized, paid: data.paid, cancelled: data.cancelled,
     startMs: Number(data.startMs), endMs: Number(data.endMs), votedCount: Number(data.votedCount), spent: Number(data.spent) }
@@ -118,7 +118,8 @@ export async function readLocalSnapshot(config, roomId, account, library) {
   ])
   const songs = new Map(library.map(song => [song.onchain_id, song]))
   const currentSong = songs.get(Number(broadcast.songId))
-  const round = voting.roundId ? await readLocalRound(config, roomId, Number(state.session), Number(voting.roundId), account) : null
+  const round = voting.roundId ? await readLocalRound(config, roomId, Number(state.session), Number(voting.roundId), account, options) : null
+  const playingRound = broadcast.roundId ? await readLocalRound(config, roomId, Number(state.session), Number(broadcast.roundId), account, options) : null
   const previous = session.lastFinalized ? await box.getRound(roomId, state.session, session.lastFinalized, account || ZeroAddress, options) : null
   return { session: Number(state.session), owner: state.owner.toLowerCase(), closed: state.closed, started: session.started, stopped: session.stopped,
     blocked: !session.rules.allowRepeats && previous ? previous.selected.map(Number) : [],
@@ -126,7 +127,7 @@ export async function readLocalSnapshot(config, roomId, account, library) {
     rules: { votePrice: session.rules.votePrice, maxVotes: Number(session.rules.maxVotes), tracksPerRound: Number(session.rules.tracksPerRound),
       votingEnabled: session.rules.votingEnabled, allowRepeats: session.rules.allowRepeats },
     voting: { id: Number(voting.roundId), open: voting.votingOpen, closesAt: Number(voting.closesAtMs), projected: voting.projected.map(Number), voted: Number(voting.voted) },
-    round, payment: { session: Number(payment.generation), round: Number(payment.roundId) },
+    round, playingRound, payment: { session: Number(payment.generation), round: Number(payment.roundId) },
     serverEpoch: clock.time + performance.now() - clock.at, receivedAt: performance.now(),
     current: currentSong ? { id: `${config.chain_epoch}:${roomId}:${state.session}:${broadcast.roundId}:${broadcast.songId}:${broadcast.startMs}`,
       song: currentSong, round: Number(broadcast.roundId), starts_at: new Date(Number(broadcast.startMs)).toISOString(),

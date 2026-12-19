@@ -19,7 +19,7 @@ All three overrides must be loopback HTTP URLs. The same browser origin's code/l
 
 ## Owner workflow
 
-1. Sign in and link/connect that user's wallet. Open **Local jukebox**.
+1. Sign in and link/connect that user's wallet from the shared account menu at the top right. Select the **Local jukebox** tab and press **+ Create local jukebox**. Global, local and transaction views use the same header and account menu.
 2. Enter a room name and choose songs from the registered library or one of your own playlists. Use the arrows to set their rotation order.
 3. Set 1–5 songs per round, vote price 0–1 JUKE, cumulative vote cap 1–1000 per member per round, voting on/off and consecutive repeats on/off. The default is three songs, 0.001 JUKE, cap 100 and repeats off.
 4. When repeats are disabled, select at least twice as many songs as the round size. Playlists hold at most 50 distinct songs. One-song rounds require every song to be longer than the 15-second voting cutoff.
@@ -32,7 +32,7 @@ All three overrides must be loopback HTTP URLs. The same browser origin's code/l
 ## Guest workflow
 
 1. Open the invite link. If signed out, sign in/register and return to that link, then press **Join room**. Alternatively paste the code/link into the join form.
-2. **Join live** listens without a wallet transaction. The browser still needs the normal user gesture to play audio.
+2. Press **Join the live broadcast** in the shared bottom player to listen without a wallet transaction. The browser still needs the normal user gesture to play audio.
 3. To vote, link/connect your wallet and press **Enable voting for my wallet** once per room. This transaction has no JUKE charge. It uses a short-lived, wallet-bound admission permission issued only after joining with the code.
 4. Buy votes only for songs in the owner's playlist. The member cap is cumulative across songs and transactions. With repeats off, songs selected in the preceding round cannot be voted for again immediately.
 5. Paid votes may require a separate exact-amount JUKE approval. Votes stay in the contract only until settlement. Selected-track vote funds pay the original registered uploader; excluded votes return to the paying wallet. Free votes still require a wallet transaction and follow the cap.

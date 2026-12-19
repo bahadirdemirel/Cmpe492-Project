@@ -1,7 +1,9 @@
 import { hexlify, randomBytes, formatUnits } from 'ethers'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useAuth } from '../auth/auth-context.js'
-import { AppHeader } from '../components/AppHeader.jsx'
+import { AppShell } from '../components/AppShell.jsx'
+import { dashboardSection } from '../music/navigation.js'
 import { GlobalPlayer } from '../components/GlobalPlayer.jsx'
 import { LiveStream } from '../components/LiveStream.jsx'
 import { PaidPlayer } from '../components/PaidPlayer.jsx'
@@ -26,9 +28,13 @@ const SUCCESS = { listen: 'Listen paid directly to the uploader.', vote: 'Paid v
   setVotingDelegate: 'Voting delegation updated on-chain.', registerSong: 'Track registered on-chain.', registerSunoSong: 'Suno track registered on-chain.' }
 
 export default function JukeboxPage({ sharedPlaylist = null }) {
-  const { user, logout, authedRequest } = useAuth()
+  const { user, authedRequest } = useAuth()
   const wallet = useWallet()
-  const [tab, setTab] = useState(sharedPlaylist ? 'shared' : 'live')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = dashboardSection(searchParams.get('tab'), Boolean(sharedPlaylist))
+  const setTab = useCallback(value => setSearchParams(current => {
+    const next = new URLSearchParams(current); next.set('tab', value); return next
+  }), [setSearchParams])
   const [menuOpen, setMenuOpen] = useState(false)
   const [representedOwner, setRepresentedOwner] = useState('')
   const [songs, setSongs] = useState([])
@@ -239,9 +245,11 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const tabs = [...(sharedPlaylist ? ['shared'] : []), 'live', 'library', 'playlists', 'upload']
   const toastItems = [...(busy && step ? [{ id: 'step', type: 'progress', text: step }] : []), ...toasts]
 
-  return <div className="app-shell">
-    <AppHeader tabs={tabs} tab={tab} setTab={setTab} onAir={Boolean(snapshot?.current)} user={user} onLogout={logout} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
-    <main className="app-main">
+  return <AppShell section={tab} tabs={tabs} onSectionChange={setTab} onAir={Boolean(snapshot?.current)} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+    footer={<>{personal
+      ? <PaidPlayer key={personal.src} track={personal.track} src={personal.src} onDone={() => setPersonal(null)} favorite={favoriteAction(personal.track)} />
+      : <GlobalPlayer broadcast={snapshot} refresh={refreshLive} favorite={liveSong ? favoriteAction(liveSong) : null} />}
+      <Toasts items={toastItems} dismiss={dismiss} /></>}>
       {liveError && <p className="alert-strip error" role="alert">Blockchain updates paused: {liveError}</p>}
       {!canPay && <div className="alert-strip">
         <span><strong>Live listening, favorites and playlists are ready.</strong> To vote, upload or pay for a listen: {walletProblem}</span>
@@ -335,10 +343,5 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
             : <p className="empty-note">No playlists yet.</p>}
         </div>
       </section>}
-    </main>
-    {personal
-      ? <PaidPlayer key={personal.src} track={personal.track} src={personal.src} onDone={() => setPersonal(null)} favorite={favoriteAction(personal.track)} />
-      : <GlobalPlayer broadcast={snapshot} refresh={refreshLive} favorite={liveSong ? favoriteAction(liveSong) : null} />}
-    <Toasts items={toastItems} dismiss={dismiss} />
-  </div>
+  </AppShell>
 }
