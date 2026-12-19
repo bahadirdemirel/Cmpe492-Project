@@ -280,8 +280,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
           ? start('registerSunoSong', [data.sourceUrl, data.url, data.title, data.artist, data.durationMs], `Register Suno: ${data.title}`)
           : start('registerSong', [data.url, data.title, data.artist, data.durationMs], `Register: ${data.title}`))} />}
 
-      {tab === 'mine' && <YourMusic snapshot={snapshot} now={chainNow} addresses={[user.wallet_address, wallet.account]}
-        uploads={profile.uploads} onUpload={() => setTab('upload')} />}
+      {tab === 'mine' && <YourMusic snapshot={snapshot} now={chainNow} address={user.wallet_address} onUpload={() => setTab('upload')} />}
 
       {tab === 'history' && <RoundHistory snapshot={snapshot} account={user.wallet_address} nameOf={nameOf} />}
 

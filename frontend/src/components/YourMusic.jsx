@@ -2,6 +2,7 @@ import { formatUnits } from 'ethers'
 import { useEffect, useState } from 'react'
 import { readSongHistory } from '../web3/jukebox.js'
 import { mmss } from '../music/rounds.js'
+import { ownedSongIds } from '../music/ownership.js'
 
 const REFRESH_MS = 10000
 const juke = value => Number(formatUnits(value, 18)).toLocaleString(undefined, { maximumFractionDigits: 3 })
@@ -25,14 +26,11 @@ function statusOf(id, snapshot, slots, now) {
   return place >= 0 ? { label: `Waiting in the rotation line · #${place + 1}`, tone: '' } : { label: 'Waiting', tone: '' }
 }
 
-export function YourMusic({ snapshot, now, addresses, uploads, onUpload }) {
+export function YourMusic({ snapshot, now, address, onUpload }) {
   const [history, setHistory] = useState(null)
-  const owners = new Set(addresses.filter(Boolean).map(address => address.toLowerCase()))
   const stats = new Map((snapshot?.stats || []).map(item => [item.id, item]))
-  const ids = snapshot ? [...new Set([
-    ...[...snapshot.songs.values()].filter(song => owners.has(song.uploader_address)).map(song => song.id),
-    ...uploads.map(song => song.onchain_id).filter(id => snapshot.songs.has(id)),
-  ])].sort((a, b) => (stats.get(b)?.registeredAt || 0) - (stats.get(a)?.registeredAt || 0) || b - a) : []
+  const ids = snapshot ? ownedSongIds(snapshot.songs.values(), address)
+    .sort((a, b) => (stats.get(b)?.registeredAt || 0) - (stats.get(a)?.registeredAt || 0) || b - a) : []
   const ready = Boolean(snapshot)
   const idsKey = `${snapshot?.epoch}:${ids.join(',')}`
 
@@ -65,7 +63,7 @@ export function YourMusic({ snapshot, now, addresses, uploads, onUpload }) {
       <button type="button" className="btn primary" onClick={onUpload}>+ Upload a track</button>
     </div>
 
-    {!owners.size ? <div className="card empty-card"><p>Link a wallet to your account to see the songs you upload.</p></div>
+    {!address ? <div className="card empty-card"><p>Link a wallet to your account to see the songs you upload.</p></div>
       : !snapshot ? <p className="card-help" role="status">Reading the blockchain…</p>
       : !rows.length ? <div className="card empty-card"><p>You have not uploaded any songs yet.</p>
         <button type="button" className="btn" onClick={onUpload}>Upload your first track</button></div>
