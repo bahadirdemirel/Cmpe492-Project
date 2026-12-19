@@ -1,7 +1,10 @@
 import tempfile
+from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
+from django.apps import apps
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -16,13 +19,14 @@ WALLET = '0x' + 'ab' * 20
 class AdminPanelTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.admin = User.objects.get(username='admin')
+        self.admin = User.objects.create_user(username='admin', password='admin', is_staff=True)
         self.member = User.objects.create_user(username='listener', password='long-test-password-1', wallet_address=WALLET)
         User.objects.create_user(username='demo1', password='long-test-password-1')
         self.client = APIClient()
 
-    def test_default_admin_is_created_by_migration(self):
-        self.assertTrue(self.admin.is_staff and self.admin.is_superuser)
+    def test_staff_viewer_can_log_in_without_superuser_privileges(self):
+        self.assertTrue(self.admin.is_staff)
+        self.assertFalse(self.admin.is_superuser)
         self.assertTrue(self.admin.check_password('admin'))
         response = self.client.post(reverse('auth-login'), {'username': 'admin', 'password': 'admin'})
         self.assertEqual(response.status_code, 200, response.data)
@@ -67,3 +71,33 @@ class AdminPanelTests(TestCase):
         self.client.force_authenticate(self.admin)
         response = self.client.post(reverse('wallet-challenge'), {'address': WALLET, 'intent': 'link'})
         self.assertEqual(response.status_code, 403)
+
+
+class DefaultAdminMigrationTests(TestCase):
+    def migrate_admin(self):
+        migration = import_module('users.migrations.0003_default_admin')
+        migration.create_admin(apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
+
+    def test_normal_and_nonlocal_deployments_do_not_install_known_credentials(self):
+        for debug, chain, flag in [(False, 31337, '/demo/bots-paused'), (True, 31337, ''), (True, 1, '/demo/bots-paused')]:
+            with self.subTest(debug=debug, chain=chain, flag=flag), override_settings(DEBUG=debug, CHAIN_ID=chain, DEMO_BOTS_FLAG=flag):
+                self.migrate_admin()
+                self.assertFalse(User.objects.filter(username='admin').exists())
+
+    @override_settings(DEBUG=True, CHAIN_ID=31337, DEMO_BOTS_FLAG='/demo/bots-paused')
+    def test_demo_creates_a_staff_viewer_and_never_resets_its_password(self):
+        self.migrate_admin()
+        admin = User.objects.get(username='admin')
+        self.assertTrue(admin.is_staff)
+        self.assertFalse(admin.is_superuser)
+        self.assertTrue(admin.check_password('admin'))
+        admin.set_password('changed-local-password'); admin.save()
+        self.migrate_admin(); admin.refresh_from_db()
+        self.assertTrue(admin.check_password('changed-local-password'))
+
+    @override_settings(DEBUG=True, CHAIN_ID=31337, DEMO_BOTS_FLAG='/demo/bots-paused')
+    def test_existing_username_is_not_promoted_or_replaced(self):
+        existing = User.objects.create_user(username='admin', password='existing-user-password')
+        self.migrate_admin(); existing.refresh_from_db()
+        self.assertFalse(existing.is_staff)
+        self.assertTrue(existing.check_password('existing-user-password'))

@@ -198,9 +198,10 @@ async function loadLedger() {
   const options = { blockTag: block }
   const epoch = Number(await contract.epoch(options))
   if (ledgerCache.epoch !== epoch || block < ledgerCache.toBlock) { ledgerCache = { epoch, toBlock: -1, events: [] }; ledgerTimes.clear() }
-  if (block > ledgerCache.toBlock) {
-    const logs = await provider.getLogs({ address: JUKECOIN_ADDRESS, fromBlock: ledgerCache.toBlock + 1, toBlock: block })
-    // parseLog returns null (or throws) for events outside the ABI, such as ERC-20 Transfer.
+  for (let from = ledgerCache.toBlock + 1; from <= block; from += 2000) {
+    const to = Math.min(block, from + 1999)
+    const logs = await provider.getLogs({ address: JUKECOIN_ADDRESS, fromBlock: from, toBlock: to })
+    // Unknown events are ignored; token movements and application events are both retained.
     const parsed = logs.map(log => { try { return { log, event: contract.interface.parseLog(log) } } catch { return null } })
       .filter(item => item?.event)
     const missing = [...new Set(parsed.map(item => item.log.blockNumber))].filter(number => !ledgerTimes.has(number))
@@ -209,7 +210,7 @@ async function loadLedger() {
     }
     ledgerCache.events.push(...parsed.map(({ log, event }) => ({ name: event.name, args: event.args, tx: log.transactionHash,
       block: log.blockNumber, index: log.index, at: ledgerTimes.get(log.blockNumber) })))
-    ledgerCache.toBlock = block
+    ledgerCache.toBlock = to
   }
   const [supply, escrow] = await Promise.all([contract.totalSupply(options), contract.balanceOf(JUKECOIN_ADDRESS, options)])
   return { events: [...ledgerCache.events], supply, escrow, block, escrowAddress: JUKECOIN_ADDRESS.toLowerCase() }

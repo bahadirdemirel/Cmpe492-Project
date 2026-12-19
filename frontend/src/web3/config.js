@@ -57,6 +57,7 @@ export const JUKECOIN_ABI = [
   'event CreatorPaid(uint256 indexed roundId,uint256 indexed songId,address indexed uploader,uint256 amount)',
   'event VotingDelegateSet(address indexed owner,address indexed delegate,uint256 votesPerRound,uint256 expiresAfterRound)',
   'event FaucetClaimed(address indexed account,uint256 amount)',
+  'event Transfer(address indexed from,address indexed to,uint256 value)',
   'event DelegatedVotesPurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,address delegate,uint256 quantity,uint256 amount)',
   'error FaucetCooldownActive(uint256 nextClaimAt)',
   'error ERC20InsufficientBalance(address sender,uint256 balance,uint256 needed)',

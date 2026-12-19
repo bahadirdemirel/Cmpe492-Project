@@ -31,6 +31,29 @@ test('ledger rows show who gives and who receives JUKE', () => {
   assert.deepEqual([byType('payout')[0].from, byType('refund')[0].to], [ESCROW, A])
 })
 
+test('ordinary transfers remain visible and delegated vote transfers count only once', () => {
+  const escrow = '0x' + 'ee'.repeat(20)
+  const rows = ledgerRows([
+    { name: 'Transfer', args: { from: A, to: escrow, value: milli(2) }, tx: 'vote', block: 1, index: 0, at: 1 },
+    { name: 'VotesPurchased', args: { roundId: 2n, songId: 1n, voter: A, quantity: 2n, amount: milli(2) }, tx: 'vote', block: 1, index: 1, at: 1 },
+    { name: 'DelegatedVotesPurchased', args: { roundId: 2n, songId: 1n, voter: A, delegate: D, quantity: 2n, amount: milli(2) }, tx: 'vote', block: 1, index: 2, at: 1 },
+    { name: 'Transfer', args: { from: A, to: B, value: milli(5) }, tx: 'gift', block: 2, index: 0, at: 2 },
+  ], escrow)
+  assert.deepEqual(rows.map(row => row.type), ['delegated', 'transfer'])
+  assert.equal(rows[1].amount, milli(5))
+  assert.equal(ledgerTotals(rows).votes, 2)
+})
+
+test('one self-listen transfer is represented once and does not hide a separate equal transfer', () => {
+  const rows = ledgerRows([
+    { name: 'Transfer', args: { from: A, to: A, value: milli(1) }, tx: 'self', block: 1, index: 0, at: 1 },
+    { name: 'ListenPaid', args: { listener: A, uploader: A, songId: 1n, amount: milli(1) }, tx: 'self', block: 1, index: 1, at: 1 },
+    { name: 'Transfer', args: { from: A, to: A, value: milli(1) }, tx: 'gift', block: 2, index: 0, at: 2 },
+  ])
+  assert.deepEqual(rows.map(row => row.type), ['listen', 'transfer'])
+  assert.equal(ledgerTotals(rows).listens, 1)
+})
+
 test('a delegated vote is one row, paid by the owner and placed by the delegate', () => {
   const rows = ledgerRows(events)
   assert.equal(rows.filter(row => row.type === 'vote').length, 1)

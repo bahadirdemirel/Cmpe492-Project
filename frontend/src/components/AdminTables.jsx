@@ -5,7 +5,7 @@ import { juke, timeOf, TYPE_LABELS } from '../music/ledger.js'
 const PAGE = 50
 // Colour groups for the type badges: money moving between people, coins created or destroyed, and system steps.
 const TONE = { faucet: 'mint', upload: 'burn', vote: 'pay', delegated: 'pay', listen: 'pay', payout: 'back', refund: 'back',
-  round: 'system', start: 'system', delegation: 'system' }
+  round: 'system', start: 'system', delegation: 'system', transfer: 'pay' }
 
 /** A username with its short address, a plain address, or a system party such as "Voting escrow". */
 export function Party({ party }) {

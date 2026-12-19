@@ -16,6 +16,7 @@ export const ESCROW = 'escrow'
 export const TYPE_LABELS = {
   faucet: 'Faucet claim', upload: 'Upload fee', vote: 'Vote', delegated: 'Delegated vote', listen: 'Paid listen',
   payout: 'Creator payout', refund: 'Refund', round: 'Round fixed', start: 'Broadcast started', delegation: 'Delegation set',
+  transfer: 'Token transfer',
 }
 
 const lower = value => value.toLowerCase()
@@ -24,14 +25,14 @@ const lower = value => value.toLowerCase()
  * One row per money movement or system step, oldest first.
  * `events` are parsed logs: { name, args, tx, block, index, at }.
  */
-export function ledgerRows(events) {
+export function ledgerRows(events, escrowAddress = '') {
   // A delegated vote emits VotesPurchased and DelegatedVotesPurchased in the same transaction: keep one row.
   const delegatedTx = new Set(events.filter(event => event.name === 'DelegatedVotesPurchased').map(event => event.tx))
   const suno = new Set(events.filter(event => event.name === 'SunoSongRegistered').map(event => Number(event.args.songId)))
   const rows = []
   for (const event of events) {
     const a = event.args
-    const row = { key: `${event.tx}:${event.index}`, tx: event.tx, block: event.block, at: event.at, from: null, to: null, amount: null }
+    const row = { key: `${event.tx}:${event.index}`, tx: event.tx, block: event.block, index: event.index, at: event.at, from: null, to: null, amount: null }
     const song = a.songId !== undefined ? Number(a.songId) : null
     const round = a.roundId !== undefined ? Number(a.roundId) : null
     switch (event.name) {
@@ -56,7 +57,21 @@ export function ledgerRows(events) {
         break
     }
   }
-  return rows
+  // Application events describe their matching Transfer once; retain every other real token movement.
+  const zero = '0x' + '00'.repeat(20), used = new Set()
+  const transfers = events.filter(event => event.name === 'Transfer')
+  const addressOf = party => party === MINT || party === BURN ? zero : party === ESCROW ? escrowAddress.toLowerCase() : party
+  for (const row of rows) {
+    if (row.amount === null) continue
+    const index = transfers.findIndex((event, index) => !used.has(index) && event.tx === row.tx &&
+      lower(event.args.from) === addressOf(row.from) && lower(event.args.to) === addressOf(row.to) && event.args.value === row.amount)
+    if (index >= 0) used.add(index)
+  }
+  transfers.forEach((event, index) => {
+    if (!used.has(index)) rows.push({ key: `${event.tx}:${event.index}`, tx: event.tx, block: event.block, index: event.index, at: event.at,
+      type: 'transfer', from: lower(event.args.from), to: lower(event.args.to), amount: event.args.value })
+  })
+  return rows.sort((a, b) => a.block - b.block || a.index - b.index)
 }
 
 /** All-time totals for the key numbers. Amounts are in JUKE wei (bigint). */

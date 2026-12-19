@@ -95,7 +95,7 @@ The older five-user demo ([docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md),
 
 ## Admin panel
 
-Log in on the normal login page as **`admin`**, password **`admin`**. Admin
+When running `npm run demo`, log in on the normal login page as **`admin`**, password **`admin`**. Admin
 accounts always open the admin panel at http://localhost:5173/admin-panel and
 cannot use the radio: they cannot open the listener pages or link a wallet, so
 they never vote, pay for listens or upload. Normal users never see the panel;
@@ -124,11 +124,12 @@ The panel is read-only and updates every few seconds:
   started with `npm.cmd run demo`. Otherwise the panel shows "System is started
   without demo option". All the statistics work in both cases.
 
-The `admin` account is created by a database migration, so it exists after
-`npm.cmd run demo` and after `python manage.py migrate` on a normal setup. It is
-only created when missing, so a changed password is kept. Any other staff
-account (for example one made with `python manage.py createsuperuser`) also
-opens the panel.
+The demo account is created only when debug mode, local chain ID 31337 and the
+explicit demo flag configuration are all enabled. It is a staff viewer, without
+superuser privileges, and is only created when missing. A changed password is
+kept and existing users are never promoted. Normal deployments do not receive
+default credentials: create an administrator with `python manage.py createsuperuser`
+or provision a staff account with a private password. Any staff account opens the panel.
 
 > **Security note:** `admin` / `admin` is meant for running the project on your
 > own computer. If you deploy it on a server that other people can reach, change

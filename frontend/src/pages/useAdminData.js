@@ -34,7 +34,7 @@ export function useAdminData() {
   const snapshot = snapshotState.value, ledger = ledgerState.value, stats = statsState.value
   // The chain clock, which round times use; the demo chain may drift from the computer's clock.
   const chainNow = snapshot ? snapshot.serverEpoch + Math.max(0, now - snapshot.receivedAt) : 0
-  const rows = useMemo(() => ledger ? ledgerRows(ledger.events) : [], [ledger])
+  const rows = useMemo(() => ledger ? ledgerRows(ledger.events, ledger.escrowAddress) : [], [ledger])
   const titleOf = id => snapshot?.songs.get(id)?.title || `Song #${id}`
   const nameOf = address => {
     if (SYSTEM[address]) return { label: SYSTEM[address], kind: 'system' }
