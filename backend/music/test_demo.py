@@ -49,17 +49,19 @@ class LocalGasTests(TestCase):
         self.client.force_authenticate(self.user)
 
     @mock.patch('music.demo.rpc')
-    def test_tops_up_a_linked_wallet_that_is_low_on_gas(self, rpc):
+    def test_adds_100_test_eth_to_an_empty_wallet(self, rpc):
         rpc.side_effect = lambda method, params: '0x0' if method == 'eth_getBalance' else True
         response = self.client.post(reverse('dev-gas'))
         self.assertEqual(response.status_code, 200, response.data)
         rpc.assert_any_call('hardhat_setBalance', [ADDRESS, hex(100 * 10**18)])
+        self.assertEqual(response.data['balance_wei'], str(100 * 10**18))
 
     @mock.patch('music.demo.rpc')
-    def test_leaves_a_funded_wallet_alone(self, rpc):
-        rpc.return_value = hex(5 * 10**18)
-        self.assertEqual(self.client.post(reverse('dev-gas')).status_code, 200)
-        self.assertEqual([call.args[0] for call in rpc.call_args_list], ['eth_getBalance'])
+    def test_adds_100_test_eth_on_top_of_a_funded_wallet(self, rpc):
+        rpc.side_effect = lambda method, params: hex(5 * 10**18) if method == 'eth_getBalance' else True
+        response = self.client.post(reverse('dev-gas'))
+        rpc.assert_any_call('hardhat_setBalance', [ADDRESS, hex(105 * 10**18)])
+        self.assertEqual(response.data['balance_wei'], str(105 * 10**18))
 
     @mock.patch('music.demo.rpc')
     def test_requires_a_linked_wallet_and_login(self, rpc):

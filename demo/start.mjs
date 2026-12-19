@@ -91,6 +91,7 @@ async function main() {
     DJANGO_DEBUG: 'True', DJANGO_ALLOWED_HOSTS: 'localhost,127.0.0.1',
     CORS_ALLOWED_ORIGINS: `${WEB_URL},http://127.0.0.1:5173`, DJANGO_DB_PATH: DEMO_DB,
     CHAIN_RPC_URL: RPC_URL, CHAIN_ID: '31337', JUKECOIN_ADDRESS: address, WALLET_LOGIN_DOMAIN: 'localhost:5173',
+    DEMO_BOTS_FLAG: BOTS_PAUSED_FLAG,
   }
   log('Resetting the demo database and creating demo1-demo5...')
   for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(DEMO_DB + suffix, { force: true })
@@ -125,6 +126,7 @@ async function main() {
   ===================================================================
     Jukebox demo is running: ${WEB_URL}
     Log in as demo1 ... demo5   password: ${DEMO_PASSWORD}
+    Admin panel: log in as admin / admin (pause or resume the demo users there)
     Round 1: JukeBoxDemo1-3 (${(Number(first[6]) - roundStart) / 1000} s). Round 2 votes arrive live.
     Bots vote and listen from round 3:  npm run demo:bots:pause | demo:bots:resume
     MetaMask: network "Hardhat Local", RPC ${RPC_URL}, chain ID 31337.

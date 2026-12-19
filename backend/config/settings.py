@@ -148,6 +148,8 @@ MAX_AUDIO_BYTES = 50 * 1024 * 1024
 
 # Bundled songs for the local demo (`npm run demo`), served at /api/demo-songs/<name>.
 DEMO_SONGS_DIR = BASE_DIR / 'demo_songs'
+# Pause flag of the demo users (demo/bots.mjs). Set only by `npm run demo`; empty means no demo is running.
+DEMO_BOTS_FLAG = os.getenv('DEMO_BOTS_FLAG', '')
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
