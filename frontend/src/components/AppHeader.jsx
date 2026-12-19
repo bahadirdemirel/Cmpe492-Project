@@ -1,6 +1,6 @@
 import { formatUnits } from 'ethers'
 import { useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { MAIN_SECTIONS, sectionLocation } from '../music/navigation.js'
 import { useWallet } from '../web3/wallet-context.js'
 import { LogoMark } from './ui.jsx'
@@ -51,8 +51,8 @@ export function AppHeader({ tabs, tab, setTab, onAir, user, onLogout, menuOpen, 
             <div><strong>{user.username}</strong><span className="mono">{user.wallet_address ? `${user.wallet_address.slice(0, 6)}…${user.wallet_address.slice(-4)}` : 'No linked wallet'}</span></div></div>
           <WalletPanel />
           <div className="menu-links">
-            <Link role="menuitem" to="/transactions" onClick={() => setMenuOpen(false)}>Transactions</Link>
             <button type="button" role="menuitem" className={tab === 'mine' ? 'on' : ''} onClick={() => openPage('mine')}>Your Musics</button>
+            <button type="button" role="menuitem" className={tab === 'transactions' ? 'on' : ''} onClick={() => openPage('transactions')}>Transactions And Income</button>
             <button type="button" role="menuitem" className={tab === 'profile' ? 'on' : ''} onClick={() => openPage('profile')}>Profile And Delegation</button>
             <button type="button" role="menuitem" className={tab === 'history' ? 'on' : ''} onClick={() => openPage('history')}>Round History And Charts</button>
             <button type="button" role="menuitem" className="logout" onClick={onLogout}>Log Out</button>

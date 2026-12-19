@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BURN, ESCROW, MINT, ledgerRows, ledgerTotals, roundDetail, roundResults, songTotals, uploaderTotals } from '../src/music/ledger.js'
+import { BURN, ESCROW, MINT, ledgerRows, ledgerTotals, roomTotals, roundDetail, roundResults, songTotals, uploaderTotals } from '../src/music/ledger.js'
 
 const A = '0x' + 'aa'.repeat(20), B = '0x' + 'bb'.repeat(20), D = '0x' + 'dd'.repeat(20)
 const milli = n => BigInt(n) * 10n ** 15n
@@ -42,6 +42,27 @@ test('ordinary transfers remain visible and delegated vote transfers count only 
   assert.deepEqual(rows.map(row => row.type), ['delegated', 'transfer'])
   assert.equal(rows[1].amount, milli(5))
   assert.equal(ledgerTotals(rows).votes, 2)
+})
+
+test('local room payments get their own types, absorb their transfers and stay out of global numbers', () => {
+  const local = { address: '0x' + '44'.repeat(20), treasury: '0x' + '55'.repeat(20) }
+  const tx = (name, args, id, logIndex) => ({ name, args, tx: id, block: logIndex, index: logIndex, at: logIndex })
+  const rows = ledgerRows([
+    tx('Transfer', { from: A, to: local.treasury, value: milli(10_000) }, 'create', 0),
+    tx('RoomCreated', { roomId: 1n, owner: A, requestId: '0x00', amount: milli(10_000) }, 'create', 1),
+    tx('Transfer', { from: B, to: local.address, value: milli(3) }, 'vote', 2),
+    tx('RoomVotesPurchased', { roomId: 1n, session: 1n, roundId: 2n, songId: 5n, voter: B, quantity: 3n, amount: milli(3) }, 'vote', 3),
+    tx('Transfer', { from: local.address, to: D, value: milli(3) }, 'pay', 4),
+    tx('LocalCreatorPaid', { roomId: 1n, session: 1n, roundId: 2n, songId: 5n, uploader: D, amount: milli(3) }, 'pay', 5),
+  ], '', local)
+  assert.deepEqual(rows.map(row => row.type), ['room_fee', 'room_vote', 'room_payout'])
+  assert.deepEqual([rows[0].from, rows[0].to, rows[1].to, rows[2].from], [A, local.treasury, local.address, local.address])
+  assert.deepEqual([rows[1].roomId, rows[1].localRound, rows[1].roundId], [1, 2, undefined])
+  assert.deepEqual(roomTotals(rows), { rooms: 1, fees: milli(10_000), votes: 3, voteAmount: milli(3), paidOut: milli(3), refunded: 0n })
+  assert.deepEqual([ledgerTotals(rows).votes, ledgerTotals(rows).paidOut, roundResults(rows, null).length], [0, 0n, 0])
+  // Without the local jukebox's address the same transfers stay visible as plain token transfers.
+  assert.deepEqual(ledgerRows([tx('Transfer', { from: A, to: local.treasury, value: 1n }, 'x', 0),
+    tx('RoomCreated', { roomId: 1n, owner: A, requestId: '0x00', amount: 1n }, 'x', 1)]).map(row => row.type), ['transfer'])
 })
 
 test('one self-listen transfer is represented once and does not hide a separate equal transfer', () => {

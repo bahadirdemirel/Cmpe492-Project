@@ -5,7 +5,8 @@ import { juke, timeOf, TYPE_LABELS } from '../music/ledger.js'
 const PAGE = 50
 // Colour groups for the type badges: money moving between people, coins created or destroyed, and system steps.
 const TONE = { faucet: 'mint', upload: 'burn', vote: 'pay', delegated: 'pay', listen: 'pay', payout: 'back', refund: 'back',
-  round: 'system', start: 'system', delegation: 'system', transfer: 'pay' }
+  round: 'system', start: 'system', delegation: 'system', transfer: 'pay',
+  room_fee: 'pay', room_vote: 'pay', room_payout: 'back', room_refund: 'back' }
 
 /** A username with its short address, a plain address, or a system party such as "Voting escrow". */
 export function Party({ party }) {
@@ -13,10 +14,15 @@ export function Party({ party }) {
   return <span className={`party ${party.kind}`}><strong>{party.label}</strong>{party.address && <span className="mono">{party.address}</span>}</span>
 }
 
-function details(row, titleOf, nameOf) {
+function details(row, titleOf, nameOf, roomOf) {
   if (row.type === 'round') return row.selected.map(titleOf).join(', ')
   if (row.type === 'delegation') return `Up to ${row.votesPerRound} votes per round`
   const song = row.songId ? titleOf(row.songId) : ''
+  if (row.roomId) {
+    const room = `${roomOf(row.roomId)}${row.localRound ? ` · round #${row.localRound}` : ''}`
+    if (row.type === 'room_fee') return `${room} created`
+    return `${room} · ${row.type === 'room_vote' ? `${row.quantity} × ` : ''}${song}`
+  }
   if (row.type === 'vote' || row.type === 'delegated') {
     const by = row.type === 'delegated' ? ` · placed by ${nameOf(row.by).label}` : ''
     return `${row.quantity} × ${song}${by}`
@@ -26,7 +32,7 @@ function details(row, titleOf, nameOf) {
 }
 
 /** Every money movement and system step, newest first, with a type filter and a pause for reading. */
-export function TransactionsTable({ rows, titleOf, nameOf }) {
+export function TransactionsTable({ rows, titleOf, nameOf, roomOf }) {
   const [filter, setFilter] = useState('all')
   const [frozen, setFrozen] = useState(null)
   const [limit, setLimit] = useState(PAGE)
@@ -37,7 +43,7 @@ export function TransactionsTable({ rows, titleOf, nameOf }) {
   return <div className="card flush">
     <div className="card-head padded">
       <div><h2>Live Transactions</h2>
-        <p className="card-help">Every JUKE movement on the contract, newest first. {frozen ? 'Paused: new transactions are not added.' : 'Updates every few seconds.'}</p></div>
+        <p className="card-help">Every JUKE movement on the global and local jukeboxes, newest first. {frozen ? 'Paused: new transactions are not added.' : 'Updates every few seconds.'}</p></div>
       <button type="button" className={`btn small ${frozen ? 'primary' : ''}`} onClick={() => setFrozen(frozen ? null : rows)}>
         {frozen ? '▶ Resume live updates' : '❚❚ Pause'}</button>
     </div>
@@ -55,7 +61,7 @@ export function TransactionsTable({ rows, titleOf, nameOf }) {
           <td><Party party={row.from && nameOf(row.from)} /></td>
           <td><Party party={row.to && nameOf(row.to)} /></td>
           <td className="num mono">{row.amount === null ? '—' : `${juke(row.amount)} JUKE`}</td>
-          <td className="details">{details(row, titleOf, nameOf)}</td>
+          <td className="details">{details(row, titleOf, nameOf, roomOf)}</td>
           <td className="num">{row.roundId ? `#${row.roundId}` : '—'}</td>
           <td className="mono faint" title={row.tx}>{row.tx.slice(0, 10)}…</td>
         </tr>)}</tbody>

@@ -28,20 +28,25 @@ export function useAdminData() {
   const { authedRequest } = useAuth()
   const [now, setNow] = useState(() => performance.now())
   const snapshotState = usePoll(useCallback(() => readSnapshot(null), []), 2500)
-  const ledgerState = usePoll(readLedger, 3000)
   const statsState = usePoll(useCallback(() => authedRequest('/admin-panel/stats/'), [authedRequest]), 10000)
+  // The backend says where the local jukebox is; its room payments join the ledger once that is known.
+  const localAddress = statsState.value?.local_jukebox || ''
+  const ledgerState = usePoll(useCallback(() => readLedger(localAddress), [localAddress]), 3000)
   useEffect(() => { const timer = setInterval(() => setNow(performance.now()), 1000); return () => clearInterval(timer) }, [])
   const snapshot = snapshotState.value, ledger = ledgerState.value, stats = statsState.value
   // The chain clock, which round times use; the demo chain may drift from the computer's clock.
   const chainNow = snapshot ? snapshot.serverEpoch + Math.max(0, now - snapshot.receivedAt) : 0
-  const rows = useMemo(() => ledger ? ledgerRows(ledger.events, ledger.escrowAddress) : [], [ledger])
+  const rows = useMemo(() => ledger ? ledgerRows(ledger.events, ledger.escrowAddress, ledger.local) : [], [ledger])
   const titleOf = id => snapshot?.songs.get(id)?.title || `Song #${id}`
+  const roomOf = id => stats?.room_names?.[id] || `Room #${id}`
   const nameOf = address => {
     if (SYSTEM[address]) return { label: SYSTEM[address], kind: 'system' }
     if (address === ledger?.escrowAddress) return { label: SYSTEM[ESCROW], kind: 'system' }
+    if (address === ledger?.local?.address) return { label: 'Room voting escrow', kind: 'system' }
+    if (address === ledger?.local?.treasury) return { label: 'Platform treasury', kind: 'system' }
     const name = stats?.names[address]
     return name ? { label: name, address: short(address), kind: 'user' } : { label: short(address), kind: 'address' }
   }
-  return { snapshot, ledger, stats, rows, chainNow, titleOf, nameOf,
+  return { snapshot, ledger, stats, rows, chainNow, titleOf, nameOf, roomOf,
     errors: { chain: snapshotState.error || ledgerState.error, stats: statsState.error } }
 }

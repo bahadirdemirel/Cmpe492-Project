@@ -9,7 +9,9 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from music.models import Favorite, Playlist
+from music import local_chain
+from music.chain import ChainError
+from music.models import Favorite, LocalRoom, Playlist
 
 User = get_user_model()
 # Accounts created by `npm run demo` (users/management/commands/setup_demo_users.py).
@@ -37,7 +39,23 @@ class AdminStatsView(AdminPanelView):
             'favorites': Favorite.objects.count(),
             # Wallet address -> username, so the transactions table can show names.
             'names': dict(linked.values_list('wallet_address', 'username')),
+            **local_rooms(),
         })
+
+
+def local_rooms():
+    """Name rooms only in the current network and contract epoch; unknown names fall back to room ids."""
+    address = settings.LOCAL_JUKEBOX_ADDRESS.lower()
+    if not address:
+        return {'local_jukebox': None, 'room_names': {}}
+    try:
+        config = local_chain.configuration()
+    except ChainError:
+        # An unavailable local RPC must not hide the global statistics or reuse stale room names.
+        return {'local_jukebox': address, 'room_names': {}}
+    rooms = LocalRoom.objects.filter(chain_id=config['chain_id'], chain_epoch=config['chain_epoch'],
+                                     contract_address__iexact=config['contract_address'], onchain_id__isnull=False)
+    return {'local_jukebox': address, 'room_names': {str(room_id): title for room_id, title in rooms.values_list('onchain_id', 'title')}}
 
 
 def bots_flag():

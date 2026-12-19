@@ -2,6 +2,7 @@ import tempfile
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.apps import apps
@@ -10,7 +11,8 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from music.models import Playlist
+from music.models import LocalRoom, Playlist
+from music.chain import ChainError
 
 User = get_user_model()
 WALLET = '0x' + 'ab' * 20
@@ -46,6 +48,47 @@ class AdminPanelTests(TestCase):
         self.assertEqual((data['users'], data['demo_users'], data['linked_wallets'], data['new_today']), (2, 1, 1, 2))
         self.assertEqual((data['playlists'], data['public_playlists']), (1, 1))
         self.assertEqual(data['names'], {WALLET: 'listener'})
+
+    def test_stats_name_the_local_jukebox_and_its_paid_rooms(self):
+        local = '0x' + 'CD' * 20
+        scope = {'chain_id': 31337, 'contract_address': local.lower(), 'chain_epoch': 1}
+        LocalRoom.objects.create(owner=self.member, title='Friday Mix', onchain_id=3, **scope)
+        LocalRoom.objects.create(owner=self.member, title='Never paid', **scope)
+        LocalRoom.objects.create(owner=self.member, title='Other deployment', onchain_id=4, **{**scope, 'contract_address': '0x' + '11' * 20})
+        self.client.force_authenticate(self.admin)
+        with override_settings(LOCAL_JUKEBOX_ADDRESS=local), mock.patch('api.admin_panel.local_chain.configuration', return_value=scope):
+            data = self.client.get(reverse('admin-stats')).data
+        self.assertEqual((data['local_jukebox'], data['room_names']), (local.lower(), {'3': 'Friday Mix'}))
+        with override_settings(LOCAL_JUKEBOX_ADDRESS=''):
+            data = self.client.get(reverse('admin-stats')).data
+        self.assertEqual((data['local_jukebox'], data['room_names']), (None, {}))
+
+    def test_room_names_exclude_other_chains_and_old_epochs_even_when_ids_match(self):
+        local = '0x' + 'cd' * 20
+        scope = {'chain_id': 31337, 'contract_address': local, 'chain_epoch': 200}
+        LocalRoom.objects.create(owner=self.member, title='Current room', onchain_id=3, **scope)
+        for room_id in [3, 4]:
+            LocalRoom.objects.create(owner=self.member, title='Old epoch', onchain_id=room_id,
+                                     **{**scope, 'chain_epoch': 100})
+            LocalRoom.objects.create(owner=self.member, title='Other chain', onchain_id=room_id,
+                                     **{**scope, 'chain_id': 1})
+        self.client.force_authenticate(self.admin)
+        with override_settings(LOCAL_JUKEBOX_ADDRESS=local), mock.patch('api.admin_panel.local_chain.configuration', return_value=scope):
+            data = self.client.get(reverse('admin-stats')).data
+        self.assertEqual(data['room_names'], {'3': 'Current room'})
+
+    def test_global_stats_survive_a_local_rpc_failure_and_room_names_recover(self):
+        local = '0x' + 'cd' * 20
+        scope = {'chain_id': 31337, 'contract_address': local, 'chain_epoch': 200}
+        LocalRoom.objects.create(owner=self.member, title='Recovered room', onchain_id=3, **scope)
+        self.client.force_authenticate(self.admin)
+        with override_settings(LOCAL_JUKEBOX_ADDRESS=local), mock.patch('api.admin_panel.local_chain.configuration',
+                side_effect=[ChainError('Temporary RPC failure'), scope]):
+            response = self.client.get(reverse('admin-stats'))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data['users'], 2)
+            self.assertEqual((response.data['local_jukebox'], response.data['room_names']), (local, {}))
+            self.assertEqual(self.client.get(reverse('admin-stats')).data['room_names'], {'3': 'Recovered room'})
 
     @override_settings(DEMO_BOTS_FLAG='')
     def test_demo_switch_is_unavailable_without_demo(self):

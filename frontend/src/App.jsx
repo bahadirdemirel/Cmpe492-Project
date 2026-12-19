@@ -6,8 +6,6 @@ import DashboardPage from './pages/JukeboxPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 import SharedPlaylistPage from './pages/SharedPlaylistPage.jsx'
-import LocalJukeboxPage from './pages/LocalJukeboxPage.jsx'
-import TransactionsPage from './pages/TransactionsPage.jsx'
 
 export default function App() {
   return (
@@ -20,12 +18,13 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
       </Route>
       <Route element={<RequireAuth />}>
+        {/* One page for all member sections: moving between them keeps the bottom player (and its audio) alive. */}
         <Route element={<MembersOnly />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/local" element={<LocalJukeboxPage />} />
-          <Route path="/transactions" element={<TransactionsPage />} />
-          <Route path="/local/join/:invite" element={<LocalJukeboxPage />} />
-          <Route path="/local/rooms/:roomId" element={<LocalJukeboxPage />} />
+          <Route path="/local" element={<DashboardPage />} />
+          <Route path="/transactions" element={<DashboardPage />} />
+          <Route path="/local/join/:invite" element={<DashboardPage />} />
+          <Route path="/local/rooms/:roomId" element={<DashboardPage />} />
         </Route>
         <Route element={<RequireStaff />}>
           <Route path="/admin-panel" element={<AdminPage />} />

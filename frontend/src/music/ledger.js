@@ -16,6 +16,7 @@ export const ESCROW = 'escrow'
 export const TYPE_LABELS = {
   faucet: 'Faucet claim', upload: 'Upload fee', vote: 'Vote', delegated: 'Delegated vote', listen: 'Paid listen',
   payout: 'Creator payout', refund: 'Refund', round: 'Round fixed', start: 'Broadcast started', delegation: 'Delegation set',
+  room_fee: 'Room fee', room_vote: 'Room vote', room_payout: 'Room payout', room_refund: 'Room refund',
   transfer: 'Token transfer',
 }
 
@@ -23,9 +24,10 @@ const lower = value => value.toLowerCase()
 
 /**
  * One row per money movement or system step, oldest first.
- * `events` are parsed logs: { name, args, tx, block, index, at }.
+ * `events` are parsed logs: { name, args, tx, block, index, at }. `local` ({ address, treasury }) names the
+ * local jukebox, whose room payments get their own types; local round numbers stay in `localRound`.
  */
-export function ledgerRows(events, escrowAddress = '') {
+export function ledgerRows(events, escrowAddress = '', local = null) {
   // A delegated vote emits VotesPurchased and DelegatedVotesPurchased in the same transaction: keep one row.
   const delegatedTx = new Set(events.filter(event => event.name === 'DelegatedVotesPurchased').map(event => event.tx))
   const suno = new Set(events.filter(event => event.name === 'SunoSongRegistered').map(event => Number(event.args.songId)))
@@ -56,6 +58,16 @@ export function ledgerRows(events, escrowAddress = '') {
         rows.push({ ...row, type: 'delegation', from: lower(a.owner), to: lower(a.delegate), votesPerRound: Number(a.votesPerRound) })
         break
     }
+    if (!local) continue
+    const room = a.roomId !== undefined ? { roomId: Number(a.roomId), localRound: a.roundId !== undefined ? Number(a.roundId) : null } : {}
+    switch (event.name) {
+      case 'RoomCreated': rows.push({ ...row, ...room, type: 'room_fee', from: lower(a.owner), to: local.treasury, amount: a.amount }); break
+      case 'RoomVotesPurchased':
+        rows.push({ ...row, ...room, type: 'room_vote', from: lower(a.voter), to: local.address, amount: a.amount, songId: Number(a.songId), quantity: Number(a.quantity) })
+        break
+      case 'LocalCreatorPaid': rows.push({ ...row, ...room, type: 'room_payout', from: local.address, to: lower(a.uploader), amount: a.amount, songId: Number(a.songId) }); break
+      case 'LocalVoteRefunded': rows.push({ ...row, ...room, type: 'room_refund', from: local.address, to: lower(a.voter), amount: a.amount, songId: Number(a.songId) }); break
+    }
   }
   // Application events describe their matching Transfer once; retain every other real token movement.
   const zero = '0x' + '00'.repeat(20), used = new Set()
@@ -72,6 +84,18 @@ export function ledgerRows(events, escrowAddress = '') {
       type: 'transfer', from: lower(event.args.from), to: lower(event.args.to), amount: event.args.value })
   })
   return rows.sort((a, b) => a.block - b.block || a.index - b.index)
+}
+
+/** Local jukebox totals, kept apart from the global numbers. Amounts are in JUKE wei (bigint). */
+export function roomTotals(rows) {
+  const totals = { rooms: 0, fees: 0n, votes: 0, voteAmount: 0n, paidOut: 0n, refunded: 0n }
+  for (const row of rows) {
+    if (row.type === 'room_fee') { totals.rooms += 1; totals.fees += row.amount }
+    if (row.type === 'room_vote') { totals.votes += row.quantity; totals.voteAmount += row.amount }
+    if (row.type === 'room_payout') totals.paidOut += row.amount
+    if (row.type === 'room_refund') totals.refunded += row.amount
+  }
+  return totals
 }
 
 /** All-time totals for the key numbers. Amounts are in JUKE wei (bigint). */

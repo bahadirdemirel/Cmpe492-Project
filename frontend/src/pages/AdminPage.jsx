@@ -5,7 +5,7 @@ import { RankBars, RoundBars } from '../components/AdminCharts.jsx'
 import { AdminHeader } from '../components/AdminHeader.jsx'
 import { SERIES } from '../components/chart-colors.js'
 import { RoundsTable, TransactionsTable } from '../components/AdminTables.jsx'
-import { juke, ledgerTotals, roundResults, songTotals, uploaderTotals } from '../music/ledger.js'
+import { juke, ledgerTotals, roomTotals, roundResults, songTotals, uploaderTotals } from '../music/ledger.js'
 import { formatClock, mmss, plural, votingPhase } from '../music/rounds.js'
 import { useAdminData, usePoll } from './useAdminData.js'
 
@@ -76,11 +76,12 @@ export default function AdminPage() {
   const [botsBusy, setBotsBusy] = useState(false)
   const [botsError, setBotsError] = useState('')
   const [showLine, setShowLine] = useState(false)
-  const { snapshot, ledger, stats, rows, chainNow, titleOf, nameOf, errors } = useAdminData()
+  const { snapshot, ledger, stats, rows, chainNow, titleOf, nameOf, roomOf, errors } = useAdminData()
   const botsState = usePoll(useCallback(() => authedRequest('/admin-panel/demo-users/'), [authedRequest]), 5000)
 
   const newestFirst = useMemo(() => [...rows].reverse(), [rows])
   const totals = useMemo(() => ledgerTotals(rows), [rows])
+  const rooms = useMemo(() => roomTotals(rows), [rows])
   const nextPayout = snapshot ? snapshot.payoutRound : null
   const results = useMemo(() => roundResults(rows, nextPayout), [rows, nextPayout])
 
@@ -106,7 +107,7 @@ export default function AdminPage() {
 
     <main className="admin-main">
       <div className="page-head"><div><h1>Admin Panel</h1>
-        <p className="card-help">Overview of users, songs, JUKE transfers and global rounds. Local room payments appear as token transfers; local rounds are not included in the global totals. Numbers update every few seconds.</p></div></div>
+        <p className="card-help">Overview of users, songs, JUKE transfers and global rounds. Local jukebox rooms have their own tile and transaction types; they are not included in the global totals. Numbers update every few seconds.</p></div></div>
       {error && <p className="alert-strip error" role="alert">Could not read the blockchain: {error}</p>}
 
       <dl className="admin-stats">
@@ -120,6 +121,8 @@ export default function AdminPage() {
         <Stat label="Global Votes" value={ledger ? totals.votes : '…'} sub={`${juke(totals.paidOut)} JUKE to creators · ${juke(totals.refunded)} refunded`} />
         <Stat label="JUKE In Circulation" value={ledger ? juke(ledger.supply) : '…'} sub="all wallets and contracts" />
         <Stat label="Playlists" value={stats ? stats.playlists : '…'} sub={stats && `${stats.public_playlists} shared · ${plural(stats.favorites, 'favorite')}`} />
+        {stats?.local_jukebox && <Stat label="Local Rooms" value={ledger?.local ? rooms.rooms : '…'}
+          sub={`${juke(rooms.fees)} JUKE room fees · ${plural(rooms.votes, 'room vote')}`} />}
       </dl>
 
       <div className="admin-grid">
@@ -141,7 +144,7 @@ export default function AdminPage() {
         </div>
       </div>
 
-      <TransactionsTable rows={newestFirst} titleOf={titleOf} nameOf={nameOf} />
+      <TransactionsTable rows={newestFirst} titleOf={titleOf} nameOf={nameOf} roomOf={roomOf} />
 
       <div className="admin-charts">
         <section className="card wide"><div className="card-head"><div><h2>Votes And Paid Listens Per Round</h2>

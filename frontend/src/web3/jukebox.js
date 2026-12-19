@@ -1,5 +1,6 @@
 import { Contract, JsonRpcProvider, toBeHex, zeroPadValue } from 'ethers'
 import { CHAIN_ID, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS } from './config.js'
+import { createLedgerReader } from './ledger.js'
 
 const provider = new JsonRpcProvider(CHAIN_RPC_URL, undefined, { cacheTimeout: -1 })
 let cacheEpoch = null
@@ -178,45 +179,8 @@ export async function readSongHistory(ids) {
   return history
 }
 
-// Every contract event since deployment, for the admin panel. Kept between calls so a refresh reads only new blocks.
-let ledgerCache = { epoch: null, toBlock: -1, events: [] }
-const ledgerTimes = new Map()
-
-/**
- * All parsed contract events (oldest first) with block times, plus the JUKE supply and the voting escrow balance.
- * A new deployment or a restarted chain (different epoch) starts the history again.
- */
-let ledgerLoad = null
-export function readLedger() {
-  // Overlapping refreshes share one read, so no block range is appended twice.
-  ledgerLoad ||= loadLedger().finally(() => { ledgerLoad = null })
-  return ledgerLoad
-}
-
-async function loadLedger() {
-  if (!JUKECOIN_ADDRESS) throw new Error('Configure the deployed CommunityJukebox address first.')
-  const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
-  const block = await provider.getBlockNumber()
-  const options = { blockTag: block }
-  const epoch = Number(await contract.epoch(options))
-  if (ledgerCache.epoch !== epoch || block < ledgerCache.toBlock) { ledgerCache = { epoch, toBlock: -1, events: [] }; ledgerTimes.clear() }
-  for (let from = ledgerCache.toBlock + 1; from <= block; from += 2000) {
-    const to = Math.min(block, from + 1999)
-    const logs = await provider.getLogs({ address: JUKECOIN_ADDRESS, fromBlock: from, toBlock: to })
-    // Unknown events are ignored; token movements and application events are both retained.
-    const parsed = logs.map(log => { try { return { log, event: contract.interface.parseLog(log) } } catch { return null } })
-      .filter(item => item?.event)
-    const missing = [...new Set(parsed.map(item => item.log.blockNumber))].filter(number => !ledgerTimes.has(number))
-    for (let offset = 0; offset < missing.length; offset += 25) {
-      await Promise.all(missing.slice(offset, offset + 25).map(async number => ledgerTimes.set(number, (await provider.getBlock(number)).timestamp * 1000)))
-    }
-    ledgerCache.events.push(...parsed.map(({ log, event }) => ({ name: event.name, args: event.args, tx: log.transactionHash,
-      block: log.blockNumber, index: log.index, at: ledgerTimes.get(log.blockNumber) })))
-    ledgerCache.toBlock = to
-  }
-  const [supply, escrow] = await Promise.all([contract.totalSupply(options), contract.balanceOf(JUKECOIN_ADDRESS, options)])
-  return { events: [...ledgerCache.events], supply, escrow, block, escrowAddress: JUKECOIN_ADDRESS.toLowerCase() }
-}
+// Shared by admin refreshes; the reader retains history and retries missing local deployment discovery.
+export const readLedger = createLedgerReader(provider, JUKECOIN_ADDRESS)
 
 export async function transactionReceipt(hash, expectedEvent, account, action) {
   const receipt = await provider.getTransactionReceipt(hash)
