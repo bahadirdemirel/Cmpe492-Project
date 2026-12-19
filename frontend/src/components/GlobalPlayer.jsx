@@ -3,7 +3,7 @@ import { playableAudioUrl } from '../music/audio-source.js'
 
 const formatTime = value => `${Math.floor(Math.max(0, value) / 60)}:${String(Math.floor(Math.max(0, value) % 60)).padStart(2, '0')}`
 
-export function GlobalPlayer({ broadcast, refresh }) {
+export function GlobalPlayer({ broadcast, refresh, label = 'GLOBAL JUKEBOX' }) {
   const audioRef = useRef(null)
   const snapshot = useRef(broadcast)
   useEffect(() => { snapshot.current = broadcast }, [broadcast])
@@ -26,7 +26,8 @@ export function GlobalPlayer({ broadcast, refresh }) {
   useEffect(() => {
     const audio = audioRef.current
     const current = snapshot.current?.current
-    if (!audio || !current) return
+    if (!audio) return
+    if (!current) { audio.pause(); audio.removeAttribute('src'); audio.load(); return }
     audio.src = playableAudioUrl(current.stream_url)
     audio.load()
     if (joinedRef.current) audio.play().catch(() => setError('Click Join live to resume audio.'))
@@ -55,7 +56,7 @@ export function GlobalPlayer({ broadcast, refresh }) {
   const current = broadcast?.current
   return <footer className="player global-player">
     <div className="track-info">
-      <span className="live-label">● GLOBAL JUKEBOX</span>
+      <span className="live-label">● {label}</span>
       <strong>{current ? current.song.title : 'Waiting for playable music'}</strong>
       {current && <span className="muted">{current.song.artist || 'Unknown artist'} · Round #{current.round} · {current.source === 'voted' ? 'Community vote' : 'Rotation line'}</span>}
     </div>

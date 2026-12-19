@@ -96,6 +96,8 @@ export async function readSnapshot(account, representedOwner) {
   ])
   const epoch = Number(epochValue), lastFinalized = Number(finalizedValue), votingId = Number(status.roundId)
   const supportsSunoImport = await contract.supportsSunoImport(options)
+  let supportsBatchVoting = false
+  try { supportsBatchVoting = await contract.supportsBatchVoting(options) } catch { /* Older deployment. */ }
   if (cacheEpoch !== epoch) { songs.clear(); blockTimes.clear(); clock = null; cacheEpoch = epoch }
   if (!clock || block.number !== clock.block) clock = { block: block.number, epoch: block.timestamp * 1000, at: performance.now() }
   const serverEpoch = clock.epoch + (performance.now() - clock.at)
@@ -126,7 +128,7 @@ export async function readSnapshot(account, representedOwner) {
     // The round right before the voting round already plays these: they cannot be voted for now.
     blocked: previous ? previous.selected : [] } : null
   return { epoch, blockNumber: block.number, started: lastFinalized > 0, songs,
-    stats, delegation, represented, supportsSunoImport, lastFinalizedRound: lastFinalized,
+    stats, delegation, represented, supportsSunoImport, supportsBatchVoting, lastFinalizedRound: lastFinalized,
     serverEpoch, receivedAt: performance.now(), current: entry, schedule, voting, line: line.map(Number), activity,
     rounds: { current, previous },
     nextFinalize: finalizable ? lastFinalized + 1 : null,
@@ -148,10 +150,22 @@ export async function transactionReceipt(hash, expectedEvent, account, action) {
   if (receipt.status !== 1) throw new Error('This transaction failed on-chain; no JUKE payment was applied.')
   if (account && receipt.from.toLowerCase() !== account.toLowerCase()) throw new Error('This transaction was sent by another wallet.')
   const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
+  if (action?.epoch && await contract.epoch() !== BigInt(action.epoch)) throw new Error('This saved action belongs to an older deployment. Reload before making another payment.')
   const events = receipt.logs.filter(log => log.address.toLowerCase() === JUKECOIN_ADDRESS.toLowerCase())
     .map(log => { try { return contract.interface.parseLog(log) } catch { return null } }).filter(Boolean)
   const event = events.find(item => item.name === expectedEvent)
   if (!event) throw new Error('This transaction does not contain the expected jukebox action.')
+  if (['voteBatch', 'voteBatchFor'].includes(action?.method)) {
+    const delegated = action.method === 'voteBatchFor', offset = delegated ? 1 : 0
+    const payer = delegated ? action.args[0] : account
+    const actor = delegated ? event.args.delegate : event.args.payer
+    const ids = action.args[offset + 1], quantities = action.args[offset + 2]
+    if (actor.toLowerCase() !== account.toLowerCase() || event.args.payer.toLowerCase() !== payer.toLowerCase() ||
+      event.args.roundId !== BigInt(action.args[offset]) || ids.length !== event.args.songIds.length || quantities.length !== event.args.quantities.length ||
+      ids.some((id, i) => event.args.songIds[i] !== BigInt(id)) || quantities.some((quantity, i) => event.args.quantities[i] !== BigInt(quantity))) {
+      throw new Error('This transaction contains a different vote draft.')
+    }
+  }
   const actor = action?.method === 'voteFor' ? event.args.delegate : event.args.listener || event.args.voter || event.args.uploader || event.args.owner
   if (actor && account && actor.toLowerCase() !== account.toLowerCase()) throw new Error('This transaction belongs to another wallet.')
   if (action?.method === 'listen' && (event.args.songId !== BigInt(action.args[0]) || event.args.listenId !== action.args[1])) {

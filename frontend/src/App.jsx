@@ -4,6 +4,8 @@ import DashboardPage from './pages/JukeboxPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 import SharedPlaylistPage from './pages/SharedPlaylistPage.jsx'
+import LocalJukeboxPage from './pages/LocalJukeboxPage.jsx'
+import TransactionsPage from './pages/TransactionsPage.jsx'
 
 export default function App() {
   return (
@@ -15,6 +17,10 @@ export default function App() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/local" element={<LocalJukeboxPage />} />
+        <Route path="/transactions" element={<TransactionsPage />} />
+        <Route path="/local/join/:invite" element={<LocalJukeboxPage />} />
+        <Route path="/local/rooms/:roomId" element={<LocalJukeboxPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

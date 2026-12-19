@@ -20,6 +20,7 @@ Boğaziçi University Computer Engineering graduation project: a community Web3 
 - Live voting view: countdown, the projected next round, vote bars with the top-3 line, and an activity feed.
 - Historical round results plus song/uploader charts using votes, paid-listen engagement and registration recency.
 - Shared playlist visitors can sign in and listen or buy votes for the next round.
+- Invite-only local jukebox rooms: one-time 10 JUKE creation, code/link joining, independent broadcasts and owner-defined playlists, voting prices, caps and replay rules. See [local setup and acceptance checks](docs/LOCAL-JUKEBOX.md).
 
 Registration currently costs 0.01 JUKE, burned directly from the registering wallet.
 Global listening is free. Public URLs can also be accessed outside this application;

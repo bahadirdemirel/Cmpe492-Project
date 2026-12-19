@@ -9,7 +9,7 @@ from rest_framework.test import APIClient
 from users.models import User
 from .chain import ChainError
 from .chain_library import sync_library
-from .models import Favorite, Play, Playlist, Song
+from .models import Favorite, Play, Playlist, PlaylistSong, Song
 
 ADDRESS = '0x' + '11' * 20
 OTHER = '0x' + '22' * 20
@@ -124,3 +124,27 @@ class ProfileAndPlaylistTests(TestCase):
     def test_server_upload_and_payment_endpoints_are_not_exposed(self):
         for path in ['/api/uploads/', '/api/operations/', '/api/rounds/']:
             self.assertEqual(self.client.post(path, {}).status_code, 404)
+
+    def test_playlist_order_persists_in_shared_view_and_is_owner_only(self):
+        playlist = Playlist.objects.create(user=self.user, title='Ordered', is_public=True)
+        for position, song in enumerate([self.song, self.foreign]):
+            PlaylistSong.objects.create(playlist=playlist, song=song, position=position)
+        url = reverse('playlist-order', args=[playlist.pk])
+        response = self.client.put(url, {'song_ids': [self.foreign.pk, self.song.pk]}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        shared = APIClient().get(reverse('shared-playlist', args=[playlist.share_token])).json()
+        self.assertEqual([song['id'] for song in shared['songs']], [self.foreign.pk, self.song.pk])
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.put(url, {'song_ids': []}, format='json').status_code, 404)
+
+    def test_playlist_order_rejects_stale_or_duplicate_items_and_preserves_hidden_songs(self):
+        playlist = Playlist.objects.create(user=self.user, title='Ordered')
+        PlaylistSong.objects.create(playlist=playlist, song=self.song, position=1)
+        PlaylistSong.objects.create(playlist=playlist, song=self.foreign, position=2)
+        url = reverse('playlist-order', args=[playlist.pk])
+        self.assertEqual(self.client.put(url, {'song_ids': [self.song.pk]}, format='json').status_code, 409)
+        self.assertEqual(self.client.put(url, {'song_ids': [self.song.pk, self.song.pk]}, format='json').status_code, 400)
+        self.foreign.published = False; self.foreign.save()
+        response = self.client.put(url, {'song_ids': [self.song.pk]}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(playlist.items.filter(song=self.foreign).exists())

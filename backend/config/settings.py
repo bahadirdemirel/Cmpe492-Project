@@ -142,6 +142,8 @@ MEDIA_ROOT = Path(os.getenv('DJANGO_MEDIA_ROOT', str(BASE_DIR / 'media')))
 # Blockchain: node used to verify JukeCoin play payments
 CHAIN_RPC_URL = os.getenv('CHAIN_RPC_URL', 'http://127.0.0.1:8545')
 JUKECOIN_ADDRESS = os.getenv('JUKECOIN_ADDRESS', '')
+LOCAL_JUKEBOX_ADDRESS = os.getenv('LOCAL_JUKEBOX_ADDRESS', '')
+LOCAL_ADMISSION_PRIVATE_KEY = os.getenv('LOCAL_ADMISSION_PRIVATE_KEY', '')
 CHAIN_ID = int(os.getenv('CHAIN_ID', '31337'))
 WALLET_LOGIN_DOMAIN = os.getenv('WALLET_LOGIN_DOMAIN', 'localhost:5173')
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
@@ -170,6 +172,8 @@ REST_FRAMEWORK = {
         'source_lookup': '15/minute',
         'drive_audio': '120/minute',
         'dev_gas': '10/minute',
+        'local_create': '10/minute',
+        'local_join': '20/minute',
     },
 }
 

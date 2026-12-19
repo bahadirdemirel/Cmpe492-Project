@@ -7,6 +7,9 @@ import { RemoteUploadForm } from '../components/RemoteUploadForm.jsx'
 import { WalletPanel } from '../components/WalletPanel.jsx'
 import { RoundHistory } from '../components/RoundHistory.jsx'
 import { VotingDelegation } from '../components/VotingDelegation.jsx'
+import { VoteDraft } from '../components/VoteDraft.jsx'
+import { TransactionHistory } from '../components/TransactionHistory.jsx'
+import { draftQuote } from '../music/vote-draft.js'
 import { describeError, useWallet } from '../web3/wallet-context.js'
 import { CHAIN_ID, JUKECOIN_ADDRESS, PLAY_PRICE, SONGS_PER_ROUND, VOTE_PRICE, VOTING_CUTOFF_SECONDS, UPLOAD_PRICE } from '../web3/config.js'
 import { readSnapshot, transactionReceipt } from '../web3/jukebox.js'
@@ -35,6 +38,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const [error, setError] = useState('')
   const [liveError, setLiveError] = useState('')
   const [message, setMessage] = useState('')
+  const [draftVersion, setDraftVersion] = useState(0)
   const [now, setNow] = useState(() => performance.now())
   const [names, setNames] = useState({})
   const actionLock = useRef(false), liveLock = useRef(false)
@@ -80,14 +84,20 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
     await executeAction(action, { send: wallet.send, save, receipt: transactionReceipt, step: setMessage })
     pendingRef.current = null; setPending(null)
     try { localStorage.removeItem(key) } catch { /* A retained record can safely be checked again. */ }
+    if (['voteBatch', 'voteBatchFor'].includes(action.method)) {
+      const payer = action.method === 'voteBatchFor' ? action.args[0] : user.wallet_address
+      try { localStorage.removeItem(`jukebox.vote-draft.${user.id}.${CHAIN_ID}.${JUKECOIN_ADDRESS}.${action.epoch}.${payer}`) } catch { /* Receipt remains authoritative. */ }
+      setDraftVersion(value => value + 1)
+    }
     if (action.method === 'listen') setPersonal({ track: action.song, src: action.song.remote_url })
-    setMessage(action.method === 'listen' ? 'Listen paid directly to the uploader.' : ['vote', 'voteFor'].includes(action.method) ? 'Paid votes recorded on-chain.' : action.method === 'setVotingDelegate' ? 'Voting mandate updated on-chain.' : 'Music URL registered on-chain.')
+    setMessage(action.method === 'listen' ? 'Listen paid directly to the uploader.' : ['vote', 'voteFor', 'voteBatch', 'voteBatchFor'].includes(action.method) ? 'Paid votes recorded on-chain.' : action.method === 'setVotingDelegate' ? 'Voting mandate updated on-chain.' : 'Music URL registered on-chain.')
     await Promise.allSettled([refreshData(), refreshLive()])
   }
   async function start(method, args, title, song = null) {
     ensureWallet()
     if (pendingRef.current) throw new Error('Finish or clear the pending transaction first.')
-    const action = { method, args, title, song, event: actionEvent(method), wallet: wallet.account.toLowerCase(), hash: null }
+    if (!snapshot?.epoch) throw new Error('Wait for the current deployment to load.')
+    const action = { method, args, title, song, epoch: snapshot.epoch, event: actionEvent(method), wallet: wallet.account.toLowerCase(), hash: null }
     save(action); await finish(action)
   }
   const canPay = wallet.ready && user.wallet_address?.toLowerCase() === wallet.account?.toLowerCase()
@@ -131,12 +141,34 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
     return <button className="button accent" disabled={busy || !canVote || Boolean(reason)} title={!canPay ? walletProblem : reason || undefined}
       onClick={() => run(() => voteFor(song))}>{label || `${representedOwner ? 'Delegate vote' : 'Vote'} +${quantity || 1}`}</button>
   }
+  async function submitDraft(draft) {
+    ensureWallet()
+    const [fresh, latestSongs] = await Promise.all([readSnapshot(user.wallet_address, representedOwner), authedRequest('/library/')])
+    if (fresh.epoch !== snapshot.epoch || !fresh.supportsBatchVoting) throw new Error('The voting deployment changed. Reload and review the draft.')
+    if (representedOwner && fresh.represented?.delegate !== wallet.account?.toLowerCase()) throw new Error('Your wallet is not the selected owner’s voting delegate.')
+    const quote = draftQuote(draft.entries, { songs: latestSongs, roundId: fresh.voting?.id, targetRound: draft.round,
+      open: fresh.voting?.open, blocked: fresh.voting?.blocked, balance: (representedOwner ? fresh.represented : fresh.delegation)?.balance,
+      remaining: representedOwner ? fresh.represented?.remaining : null, candidates: fresh.rounds.current?.candidates.map(row => row.id) })
+    await start(representedOwner ? 'voteBatchFor' : 'voteBatch', [...(representedOwner ? [representedOwner] : []), draft.round, quote.ids, quote.quantities],
+      `${quote.votes} votes across ${quote.ids.length} favorites for round #${draft.round}`)
+  }
+  async function reorderPlaylist(id, items, index, delta) {
+    const ids = items.map(item => item.id), other = index + delta
+    if (other < 0 || other >= ids.length) return
+    ;[ids[index], ids[other]] = [ids[other], ids[index]]
+    await authedRequest(`/playlists/${id}/order/`, { method: 'PUT', body: { song_ids: ids } })
+    await refreshData(); setMessage('Playlist order saved.')
+  }
   function list(items, removeFrom = null) {
-    return <ol className="track-list">{items.map(song => <li className="track" key={song.id}>
+    return <ol className="track-list">{items.map((song, index) => <li className="track" key={song.id}>
       <div className="track-info"><strong>{song.title}</strong><span className="muted">{song.artist || 'Unknown artist'} · {song.duration.toFixed(1)} sec · creator {short(song.uploader_address)}</span>
         {song.source_url && <a href={song.source_url} target="_blank" rel="noreferrer">Suno source ↗</a>}
       </div>
       <div className="track-actions">
+        {removeFrom && <><button className="button" aria-label={`Move ${song.title} up`} disabled={busy || index === 0}
+          onClick={() => run(() => reorderPlaylist(removeFrom, items, index, -1))}>↑</button>
+          <button className="button" aria-label={`Move ${song.title} down`} disabled={busy || index === items.length - 1}
+            onClick={() => run(() => reorderPlaylist(removeFrom, items, index, 1))}>↓</button></>}
         <button className="button" disabled={busy} aria-label={`Favorite ${song.title}`} onClick={() => run(async () => {
           await authedRequest(`/favorites/${song.id}/`, { method: song.is_favorite ? 'DELETE' : 'PUT' }); await refreshData()
         })}>{song.is_favorite ? '♥' : '♡'}</button>
@@ -161,7 +193,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const done = () => setPersonal(null)
 
   return <div className="dashboard"><header className="topbar"><p className="brand">Jukebox · Community Radio</p>
-    <div className="topbar-user"><span>{user.username}</span><button className="button" onClick={logout}>Log out</button></div></header>
+    <div className="topbar-user"><a className="button" href="/local">Local jukebox</a><span>{user.username}</span><button className="button" onClick={logout}>Log out</button></div></header>
     <main className="library jukebox-main"><WalletPanel />
       <div className="notice">Every round plays {SONGS_PER_ROUND} songs. While one round plays, vote for the next: the {SONGS_PER_ROUND} most-voted songs play, the rest are refunded in full, and free places come from the rotation line. A vote costs 0.001 JUKE; a listen pays 0.001 JUKE to the uploader.</div>
       {error && <div className="form-error" role="alert">{error}<button className="button" disabled={busy} onClick={() => run(async () => { await refreshData(); await refreshLive() })}>Refresh data</button></div>}
@@ -177,7 +209,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
           const value = { ...pending, hash: recoveryHash.toLowerCase() }; save(value); await finish(value); setRecoveryHash('')
         }) }}><input aria-label="Recovery transaction hash" placeholder="Recover the correct transaction hash" value={recoveryHash} onChange={event => setRecoveryHash(event.target.value)} /><button className="button" disabled={busy}>Recover transaction</button></form>
       </section>}
-      <nav className="tabs" aria-label="Jukebox sections">{[...(sharedPlaylist ? ['shared'] : []), 'library', 'favorites', 'playlists', 'voting', 'history', 'upload', 'queue', 'profile'].map(name =>
+      <nav className="tabs" aria-label="Jukebox sections">{[...(sharedPlaylist ? ['shared'] : []), 'library', 'favorites', 'playlists', 'voting', 'history', 'transactions', 'upload', 'queue', 'profile'].map(name =>
         <button key={name} className={`button ${tab === name ? 'accent' : ''}`} onClick={() => setTab(name)} aria-current={tab === name ? 'page' : undefined}>{name[0].toUpperCase() + name.slice(1)}</button>)}</nav>
       {['shared', 'library', 'favorites', 'playlists', 'voting', 'profile'].includes(tab) && <div className="toolbar">
         <label>Votes per transaction<input aria-label="Votes per transaction" type="number" min="1" max="1000" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
@@ -192,6 +224,10 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         {list(sharedPlaylist.songs.map(song => ({ ...song, is_favorite: songs.find(item => item.id === song.id)?.is_favorite || false })))}
       </section>}
       {(tab === 'library' || tab === 'favorites') && <section><h1>{tab === 'library' ? 'Music library' : 'Your favorites'}</h1>
+        {tab === 'favorites' && snapshot && <VoteDraft key={`${snapshot.epoch}:${representedOwner || user.wallet_address}:${draftVersion}`}
+          storageKey={`jukebox.vote-draft.${user.id}.${CHAIN_ID}.${JUKECOIN_ADDRESS}.${snapshot.epoch}.${representedOwner || user.wallet_address}`}
+          songs={songs} snapshot={snapshot} balance={payerBalance} remaining={representedOwner ? represented?.remaining || 0 : null}
+          representedOwner={representedOwner} canPay={canPay} busy={busy} submit={draft => run(() => submitDraft(draft))} />}
         <div className="toolbar"><input aria-label="Search music" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search title or artist" />
           <select aria-label="Target playlist" value={playlistId} onChange={event => setPlaylistId(event.target.value)}><option value="">Choose playlist</option>{playlists.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}</select></div>
         {list(tab === 'favorites' ? filtered.filter(song => song.is_favorite) : filtered)}
@@ -268,6 +304,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         </>}
       </section>}
       {tab === 'history' && <RoundHistory snapshot={snapshot} account={user.wallet_address} />}
+      {tab === 'transactions' && <TransactionHistory />}
       {tab === 'queue' && <section><h1>Global broadcast</h1>
         <p className="notice">Each round plays {SONGS_PER_ROUND} songs back to back, so its length is the length of its songs. Voted songs play first; free places come from the front of the rotation line.</p>
         <h2>Now and next</h2>

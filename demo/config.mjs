@@ -13,9 +13,13 @@ export const BOTS_PAUSED_FLAG = join(RUNTIME, 'bots-paused')
 export const DEMO_DB = join(BACKEND, 'demo.sqlite3')
 export const SONGS_DIR = join(BACKEND, 'demo_songs')
 
-export const RPC_URL = 'http://127.0.0.1:8545'
-export const API_URL = 'http://localhost:8000/api'
-export const WEB_URL = 'http://localhost:5173'
+export const RPC_URL = process.env.DEMO_RPC_URL || 'http://127.0.0.1:8545'
+export const API_URL = process.env.DEMO_API_URL || 'http://localhost:8000/api'
+export const WEB_URL = process.env.DEMO_WEB_URL || 'http://localhost:5173'
+for (const address of [RPC_URL, API_URL, WEB_URL]) {
+  const url = new URL(address)
+  if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password) throw new Error('Demo URLs must use a local HTTP address.')
+}
 export const CHAIN_ID = 31337n
 
 export const DEMO_PASSWORD = 'demo.user!1'

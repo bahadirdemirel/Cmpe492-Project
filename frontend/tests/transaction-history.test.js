@@ -1,0 +1,51 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Interface, ZeroAddress } from 'ethers'
+import { JUKECOIN_ABI } from '../src/web3/config.js'
+import { LOCAL_ABI } from '../src/web3/local-jukebox.js'
+import { receiptActivity, historyTotals, transactionWindow } from '../src/music/transaction-history.js'
+const owner = '0x' + '11'.repeat(20), delegate = '0x' + '22'.repeat(20), token = '0x' + '33'.repeat(20)
+const local = '0x' + '44'.repeat(20), treasury = '0x' + '55'.repeat(20)
+const tokenInterface = new Interface([...JUKECOIN_ABI, 'event Transfer(address indexed from,address indexed to,uint256 value)', 'event Approval(address indexed owner,address indexed spender,uint256 value)'])
+const localInterface = new Interface([...LOCAL_ABI, 'event LocalVoteRefunded(uint256 indexed roomId,uint256 indexed session,uint256 indexed roundId,uint256 songId,address voter,uint256 amount)'])
+const options = { account: owner, tokenAddress: token, localConfig: { contract_address: local, treasury }, tokenInterface, localInterface }
+function event(iface, address, name, args, index) { return { address, index, ...iface.encodeEventLog(iface.getEvent(name), args) } }
+function receipt(logs, from = owner) { return { hash: '0x' + 'aa'.repeat(32), from, blockNumber: 10, index: 2, gasUsed: 7n, gasPrice: 3n, logs } }
+test('batch and delegated annotations never double-charge real token movements or owner gas', () => {
+  const logs = []
+  for (const song of [4, 5]) {
+    logs.push(event(tokenInterface, token, 'Transfer', [owner, token, 3n], logs.length))
+    logs.push(event(tokenInterface, token, 'VotesPurchased', [2, song, owner, 3, 3], logs.length))
+    logs.push(event(tokenInterface, token, 'DelegatedVotesPurchased', [2, song, owner, delegate, 3, 3], logs.length))
+  }
+  logs.push(event(tokenInterface, token, 'BatchVotesPurchased', [2, owner, delegate, [4, 5], [3, 3], 6], logs.length))
+  const rows = receiptActivity(receipt(logs, delegate), options)
+  assert.equal(rows.length, 2); assert.ok(rows.every(row => row.kind === 'vote' && row.delegate === delegate))
+  assert.deepEqual(historyTotals([...rows, ...rows]), { paid: 6n, received: 0n, net: -6n, gas: 0n })
+})
+test('self listening nets to zero, approvals are not payments, and gas is counted once per transaction', () => {
+  const logs = [event(tokenInterface, token, 'Transfer', [owner, owner, 5], 0),
+    event(tokenInterface, token, 'ListenPaid', [owner, 1, '0x' + 'bb'.repeat(32), owner, 5], 1),
+    event(tokenInterface, token, 'Approval', [owner, local, 100], 2)]
+  const rows = receiptActivity(receipt(logs), options)
+  assert.deepEqual(historyTotals(rows), { paid: 5n, received: 5n, net: 0n, gas: 21n })
+  assert.equal(rows[1].kind, 'approval'); assert.equal(rows[1].paid, 0n)
+})
+test('local creation and refunds use the actual treasury and preserve session identifiers', () => {
+  const logs = [event(tokenInterface, token, 'Transfer', [owner, treasury, 10], 0),
+    event(localInterface, local, 'RoomCreated', [1, owner, '0x' + 'cc'.repeat(32), 10], 1),
+    event(tokenInterface, token, 'Transfer', [local, owner, 3], 2),
+    event(localInterface, local, 'LocalVoteRefunded', [1, 2, 3, 7, owner, 3], 3),
+    event(tokenInterface, delegate, 'Transfer', [owner, ZeroAddress, 999], 4)]
+  const rows = receiptActivity(receipt(logs), options)
+  assert.deepEqual(rows.map(row => row.kind), ['room_fee', 'refund'])
+  assert.equal(rows[1].session, 2); assert.equal(rows[1].received, 3n)
+})
+test('history pagination never skips transactions sharing a block and deduplicates self-transfer logs', () => {
+  const logs = Array.from({ length: 30 }, (_, index) => ({ blockNumber: 100, transactionIndex: index, transactionHash: 'tx' + index, index: 0 }))
+  const first = transactionWindow([logs, logs], 100, 0, 42)
+  assert.equal(first.selected.length, 25); assert.deepEqual(first.next, { toBlock: 100, beforeTransaction: 5, epoch: 42 })
+  const second = transactionWindow([logs, logs], 100, 0, 42, first.next)
+  assert.equal(second.selected.length, 5); assert.equal(second.next, null)
+  assert.equal(new Set([...first.selected, ...second.selected].map(row => row.transactionHash)).size, 30)
+})

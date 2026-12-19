@@ -8,6 +8,9 @@ if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(ur
 const provider = new JsonRpcProvider(rpc, undefined, { cacheTimeout: -1 })
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 const abi = JSON.parse(await readFile(new URL('../artifacts/contracts/CommunityJukebox.sol/CommunityJukebox.json', import.meta.url), 'utf8')).abi
+const localAddress = process.env.LOCAL_JUKEBOX_ADDRESS
+const localAbi = localAddress ? JSON.parse(await readFile(new URL('../artifacts/contracts/LocalJukebox.sol/LocalJukebox.json', import.meta.url), 'utf8')).abi : null
+let roomCursor = 1n
 let stopped = false
 process.on('SIGINT', () => { stopped = true })
 process.on('SIGTERM', () => { stopped = true })
@@ -35,6 +38,23 @@ try {
           if (next > await box.lastFinalizedRound()) break
           await (await box.processPayouts(next, 32)).wait()
           console.log(`Processed payouts/refunds for round ${next}`)
+        }
+        if (localAddress && await provider.getCode(localAddress) !== '0x') {
+          const local = new Contract(localAddress, localAbi, signer)
+          const count = await local.roomCount()
+          // Bounded work per tick; round-robin across rooms so one busy room cannot starve the rest.
+          for (let i = 0; i < 8 && BigInt(i) < count; i++) {
+            if (roomCursor > count) roomCursor = 1n
+            const id = roomCursor++
+            try {
+              if (await local.canAdvance(id)) await (await local.advance(id)).wait()
+              for (let batch = 0; batch < 4; batch++) {
+                const payment = await local.nextPayment(id)
+                if (payment.roundId === 0n) break
+                await (await local.processPayouts(id, payment.generation, payment.roundId, 32)).wait()
+              }
+            } catch (error) { console.error(`Local room ${id}: ${error.revert?.name || error.shortMessage || error.message}`) }
+          }
         }
       }
     } catch (err) { console.error(err.revert?.name || err.shortMessage || err.message) }
