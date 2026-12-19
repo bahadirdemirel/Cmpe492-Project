@@ -1,10 +1,11 @@
 import { useId } from 'react'
+import { LogoMark } from './ui.jsx'
 
 export function AuthLayout({ title, subtitle, children, footer }) {
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <p className="brand">Jukebox</p>
+        <p className="brand"><LogoMark /><span className="brand-name">Jukebox</span><span className="brand-sub">Community Radio</span></p>
         <h1>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}
         {children}

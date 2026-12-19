@@ -27,7 +27,7 @@ export default function LocalJukeboxPage() {
     authedRequest('/local/config/').then(value => { if (active) setConfig(value) }).catch(error => { if (active) setError(error.message) })
     return () => { active = false }
   }, [authedRequest])
-  if (!config) return <main className="library"><Link to="/dashboard">← Global jukebox</Link><h1>Local jukebox</h1>
+  if (!config) return <main className="app-main local-workspace"><Link to="/dashboard">← Global jukebox</Link><h1>Local jukebox</h1>
     {error ? <p className="field-error" role="alert">{error}</p> : <p>Loading rooms…</p>}</main>
   return <LocalWorkspace key={`${user.id}:${config.contract_address}:${config.chain_epoch}:${route.roomId || route.invite || 'list'}`} config={config} />
 }
@@ -146,9 +146,9 @@ function LocalWorkspace({ config }) {
   const validQuantity = Number.isInteger(votes) && votes >= 1 && votes <= 1000
   const songTitle = id => library.find(song => song.onchain_id === id)?.title || `Song #${id}`
   const codeLink = code => `${window.location.origin}/local/join/${code}`
-  return <div className="dashboard"><header className="topbar"><Link className="brand" to="/local">Local jukebox</Link>
-    <div className="topbar-user"><Link className="button" to="/dashboard">Global jukebox</Link><Link className="button" to="/transactions">Transactions</Link><span>{user.username}</span><button className="button" onClick={logout}>Log out</button></div></header>
-    <main className="library jukebox-main"><WalletPanel />
+  return <div className="app-shell local-shell"><header className="app-header"><div className="header-inner"><Link className="brand-name" to="/local">Local jukebox</Link>
+    <nav className="button-row" aria-label="Local navigation"><Link className="btn" to="/dashboard">Global jukebox</Link><Link className="btn" to="/transactions">Transactions</Link><span>{user.username}</span><button className="btn" onClick={logout}>Log out</button></nav></div></header>
+    <main className="app-main local-workspace"><details className="card fold"><summary>Wallet</summary><WalletPanel /></details>
       {error && <p className="field-error" role="alert">{error}</p>}{notice && <p className="field-success" role="status">{notice}</p>}
       {pending && <article className="panel"><h2>Saved room transaction</h2><p>{pending.method} · {pending.hash || 'Awaiting wallet confirmation'}</p>
         <button className="button accent" disabled={busy} onClick={() => run(() => finish(pendingRef.current))}>Check / continue saved action</button>

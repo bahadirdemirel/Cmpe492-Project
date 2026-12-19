@@ -29,7 +29,7 @@ export function TransactionHistory() {
   }, [load])
   const visible = rows.filter(row => filter === 'all' || (filter === 'paid' ? row.paid > 0n : filter === 'received' ? row.received > 0n : row.kind === filter))
   const totals = historyTotals(visible)
-  return <section className="panel"><h1>Transactions & income</h1>
+  return <section className="card transaction-history"><h1>Transactions & income</h1>
     <p>Confirmed JUKE movements and spending approvals for your linked wallet. Read directly from the chain. Totals cover the loaded transactions; ETH gas is separate.</p>
     {!user.wallet_address ? <p>Link your wallet to read its activity.</p> : <>
       <p className="transaction-hash">{user.wallet_address}</p>

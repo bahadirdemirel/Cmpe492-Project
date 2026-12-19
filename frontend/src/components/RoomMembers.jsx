@@ -18,7 +18,7 @@ export function RoomMembers({ room, closed, canPay, busy, request, transact, run
     await request(`/local/rooms/${room.id}/members/${member.id}/allow/`, { method: 'POST' })
     await refresh()
   }
-  return <section className="panel"><h2>Room members {data ? `(${data.count})` : ''}</h2>
+  return <section className="card room-members"><h2>Room members {data ? `(${data.count})` : ''}</h2>
     <p>Removing a member blocks rejoining with the current invite. Allowing rejoin lets them use the current invite again. Their purchased votes, refund rights and round cap stay recorded.</p>
     {error && <p className="field-error">{error}</p>}
     <ul className="track-list compact">{data?.members.map(member => <li className="track" key={member.id}>

@@ -13,20 +13,20 @@ Bu kılavuz `feature/local-jukebox` dalı içindir. Çalışan yerel demonun gü
 
 ## 1. Favorilerden toplu oy
 
-1. demo2 ile giriş yap, eşleşen cüzdanı bağla. **Favorites → Favorite vote draft** bölümünü aç.
+1. demo2 ile giriş yap, eşleşen cüzdanı bağla. **Library → Favorites → Favorite vote draft** bölümünü aç.
 2. İçinde bulunulan turda çalmayan iki uygun favoriyi seç. Birine 2, diğerine 3 oy yaz. Önizlemede **5 votes / 0.005 JUKE** görünmeli.
 3. Sayfayı yenile. Taslak ve hedef tur korunmalı. Tur değiştiyse kendiliğinden yeni tura ödeme yapmamalı; **Review for current round** ile yeni turu açıkça seç.
 4. **Buy all draft votes** ile cüzdan işlemini onayla. Tek oy işlemiyle iki şarkı da kaydedilmeli; bakiye toplam 0.005 JUKE azalmalı. Native gas ayrıdır. Başarılı taslak temizlenmeli.
-5. **Transactions** bölümünde aynı işlem hash'i altında iki şarkının oy ödemesini gör. Toplam kesinti 0.005 olmalı; toplu işlem özeti ikinci kez ödeme olarak sayılmamalı.
+5. Sağ üstte kullanıcı menüsünden **Transactions** aç. Aynı işlem hash'i altında iki şarkının oy ödemesini gör. Toplam kesinti 0.005 olmalı; toplu işlem özeti ikinci kez ödeme olarak sayılmamalı.
 6. Yeni taslakta halen çalan bir şarkı, 0 oy veya 1001 oy dene. Açıklayıcı uyarıyla gönderim kapanmalı. Cüzdanda reddedilen bir işlem JUKE kesmemeli ve taslak kaybolmamalı. Yayına gönderilmiş bir işlemi yeniden ödemek yerine **Check transaction** kullan.
 
 İsteğe bağlı delegasyon testi: demo2, profilinden demo3'e tur başına 5 oy yetkisi versin. demo3 temsil edilen cüzdan olarak demo2'yi seçsin. 3+3 oy toplam limiti aşmalı; 3+2 kabul edilmeli. JUKE demo2'den, gas demo3'ten çıkar. Yeniden yetki vermek aynı turun harcanmış limitini sıfırlamamalı.
 
 ## 2. Playlist sırası ve local odaya aktarım
 
-1. **Playlists → Demo test playlist** aç. İlk şarkının yukarı, son şarkının aşağı düğmesi kapalı olmalı.
+1. **Playlists → Demo test playlist → View tracks** aç. İlk şarkının yukarı, son şarkının aşağı düğmesi kapalı olmalı.
 2. Bir şarkıyı iki kez yukarı taşı. Sayfayı yenile ve sıranın korunduğunu doğrula.
-3. **Enable sharing** açıp paylaşılan listeyi görüntüle. Şarkı sırası aynı olmalı; başka kullanıcı düzenleyememeli.
+3. **Share** açıp paylaşılan listeyi görüntüle. Şarkı sırası aynı olmalı; başka kullanıcı düzenleyememeli.
 4. demo1 ile local odayı açıp **Pause room** yap. Oda düzenleyicisinde kendi playlistini seçip aktar. Kişisel listede kaydettiğin sırayla gelmeli. Gerekirse oda içindeki oklarla ayrıca düzenle, kuralları kaydet ve yayını başlat. Oy verilmediğinde varsayılan rotasyon bu sırayı kullanmalı.
 
 ## 3. Beş kişilik local oylama ve iadeler
@@ -48,7 +48,7 @@ Bu kılavuz `feature/local-jukebox` dalı içindir. Çalışan yerel demonun gü
 
 ## 5. İşlem ve gelir geçmişi
 
-1. Globalde **Transactions**, local sayfada **Transactions** bağlantısını kullan. Ek cüzdan imzası istemeden, uygulama hesabına bağlı cüzdanın geçmişini okumalı.
+1. Globalde kullanıcı menüsündeki **Transactions**, local sayfada **Transactions** bağlantısını kullan. Ek cüzdan imzası istemeden, uygulama hesabına bağlı cüzdanın geçmişini okumalı.
 2. JUKE gönderme/alma, bireysel dinleme, oy, iade, yükleyici geliri ve 10 JUKE oda açma ücretini filtrele. Hash ve blok bilgileri görünmeli. Approval satırındaki ödeme tutarı sıfır olmalı.
 3. Çok kayıt varsa **Load older activity** kullan. **Refresh activity** sonrası satırlar çiftlenmemeli. Toplamlar yalnızca yüklenen ve filtreye uyan kayıtları kapsar; ömür boyu toplam değildir. Aynı işlemde birden fazla satır olsa da gas bir kez sayılır.
 4. Ayrı bir denemede bireysel dinleme satın al: dinleyiciden 0.001 JUKE düşmeli, kayıtlı yükleyiciye aynı tutar gitmeli. Kendi şarkını dinlersen net JUKE değişimi sıfır, native gas gideri vardır.
@@ -59,4 +59,4 @@ Bu sürüm yeni global `voteBatch` / `voteBatchFor` işlemleri ve local üye yö
 
 İşlem geçmişi sunucuya finansal kayıt eklemez. JUKE Transfer/Approval logları ve aynı işlemdeki uygulama olayları RPC üzerinden okunur; 2000 blokluk aralıklar ve sayfa başına en çok 25 işlem kullanılır. Daha eski kayıtlar ayrı yüklenir. Başarısız veya JUKE hareketi/approval üretmeyen idari işlemler bu finansal görünümde listelenmez.
 
-Doğrulama: 59 sözleşme + 78 sunucu + 39 web = **176 başarılı test**. Web lint ve üretim derlemesi başarılı. Gerçek zincir/API kontrolünde atomik oy, tam işlem doğrulaması, playlist sırası, üye çıkarma/yeniden katılma, limitin korunması ve ayrıldıktan sonra iade doğrulandı. İki cüzdan için geçmişin net toplamı gerçek JUKE bakiyesiyle eşleşti. MetaMask imza/onay ekranları kullanıcı tarafından ayrıca denenmelidir.
+Doğrulama: 59 sözleşme + 78 sunucu + 42 web = **179 başarılı test**. Web lint ve üretim derlemesi başarılı. Gerçek zincir/API kontrolünde atomik oy, tam işlem doğrulaması, playlist sırası, üye çıkarma/yeniden katılma, limitin korunması ve ayrıldıktan sonra iade doğrulandı. İki cüzdan için geçmişin net toplamı gerçek JUKE bakiyesiyle eşleşti. UI PR #6 ile birleşimden sonra tarayıcıda yeni Library → Favorites oy taslağı, playlist sırası, kullanıcı menüsü → Transactions, local oda/üye ekranı ve gerçek ses oynatımı tekrar doğrulandı. MetaMask imza/onay ekranları kullanıcı tarafından ayrıca denenmelidir.

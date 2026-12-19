@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ago, describeActivity, formatClock, labelProjection, plural, rankCandidates, votingPhase } from '../src/music/rounds.js'
+import { ago, describeActivity, formatClock, labelProjection, mmss, plural, rankCandidates, votingPhase } from '../src/music/rounds.js'
+
+test('formats track lengths as mm:ss and treats missing values as zero', () => {
+  assert.equal(mmss(83), '01:23')
+  assert.equal(mmss(40.9), '00:40')
+  assert.equal(mmss(300), '05:00')
+  assert.equal(mmss(undefined), '00:00')
+  assert.equal(mmss(-5), '00:00')
+})
 
 test('formats countdowns as m:ss and never below zero', () => {
   assert.equal(formatClock(83), '1:23')
