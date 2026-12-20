@@ -78,3 +78,30 @@ test('a batch placed by a delegate is marked on the payer’s own votes', () => 
   const entries = voteHistory(batch, ME)
   assert.deepEqual(entries.map(entry => [entry.songId, entry.placedBy]).sort(), [[2, DELEGATE], [3, null]])
 })
+
+test('real delegated batch events appear once per song for both the delegate and the payer', () => {
+  const tx = '0xrealbatch', events = []
+  let logIndex = 0
+  const batchEvent = (name, args) => ({ ...event(name, args, tx), block: 100, index: logIndex++ })
+  for (const [songId, quantity] of [[4n, 2n], [5n, 3n]]) {
+    events.push(batchEvent('VotesPurchased', { roundId: 6n, songId, voter: OWNER, quantity, amount: quantity * milli(1) }))
+    events.push(batchEvent('DelegatedVotesPurchased', { roundId: 6n, songId, voter: OWNER, delegate: ME, quantity, amount: quantity * milli(1) }))
+  }
+  events.push(batchEvent('BatchVotesPurchased', { roundId: 6n, payer: OWNER, delegate: ME,
+    songIds: [4n, 5n], quantities: [2n, 3n], amount: milli(5) }))
+  events.push(event('RoundFinalized', { roundId: 6n, selected: [4n, 7n, 8n] }))
+  events.push(event('CreatorPaid', { roundId: 6n, songId: 4n, uploader: OTHER, amount: milli(2) }))
+  events.push(event('VoteRefunded', { roundId: 6n, songId: 5n, voter: OWNER, amount: milli(3) }))
+  const delegateEntries = voteHistory(events, ME), payerEntries = voteHistory(events, OWNER)
+  assert.equal(delegateEntries.length, 2)
+  assert.equal(payerEntries.length, 2)
+  assert.equal(new Set(delegateEntries.map(entry => entry.key)).size, 2)
+  assert.equal(new Set(payerEntries.map(entry => entry.key)).size, 2)
+  assert.ok(delegateEntries.every(entry => entry.forOwner === OWNER && entry.settled))
+  assert.ok(payerEntries.every(entry => entry.placedBy === ME && entry.settled))
+  assert.equal(delegateEntries.reduce((sum, entry) => sum + entry.quantity, 0), 5)
+  assert.deepEqual(delegateEntries.map(entry => [entry.songId, entry.result]).sort(), [[4, 'played'], [5, 'refunded']])
+  assert.equal(voteTotals(delegateEntries).spent, 0n)
+  assert.deepEqual([voteTotals(payerEntries).spent, voteTotals(payerEntries).refunded, voteTotals(payerEntries).toUploaders],
+    [milli(5), milli(3), milli(2)])
+})

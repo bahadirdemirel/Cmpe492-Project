@@ -53,9 +53,13 @@ export function voteHistory(events, account) {
     }
     if (name === 'BatchVotesPurchased' && lower(a.delegate) === me && lower(a.payer) !== me) {
       const owner = lower(a.payer), total = a.quantities.reduce((sum, value) => sum + value, 0n)
-      a.songIds.forEach((id, i) => entries.push({ ...base, key: `${tx}:${index}:${i}`, scope: 'global', round, songId: Number(id),
-        quantity: Number(a.quantities[i]), amount: total ? a.amount * a.quantities[i] / total : 0n, forOwner: owner,
-        ...outcome(`g:${round}`, Number(id), owner) }))
+      a.songIds.forEach((id, i) => {
+        // Current contracts also emit a per-song delegated event; the batch is only a fallback.
+        if (delegates.has(`${tx}:${a.roundId}:${id}:${owner}`)) return
+        entries.push({ ...base, key: `${tx}:${index}:${i}`, scope: 'global', round, songId: Number(id),
+          quantity: Number(a.quantities[i]), amount: total ? a.amount * a.quantities[i] / total : 0n, forOwner: owner,
+          ...outcome(`g:${round}`, Number(id), owner) })
+      })
     }
     if (name === 'GoldenVotePurchased' && lower(a.voter) === me) {
       entries.push({ ...base, scope: 'global', round, songId, quantity: 0, amount: a.amount, golden: true,
