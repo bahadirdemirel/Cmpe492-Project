@@ -25,7 +25,7 @@ function PlaylistModal({ mode, library, busy, onClose, onSubmit }) {
       onSubmit({ title: title.trim(), songIds: [...picked] })
     }}>
       <div className="modal-head">
-        <div><h3 id="playlist-modal-title">{adding ? `Add songs to “${mode.title}”` : 'Create playlist'}</h3>
+        <div><h3 id="playlist-modal-title">{adding ? `Add Songs To “${mode.title}”` : 'Create Playlist'}</h3>
           <p className="card-help">{adding ? 'Pick the songs to add.' : 'Name it and pick songs now, or add them later.'}</p></div>
         <button type="button" className="toast-close" aria-label="Close" onClick={onClose}>×</button>
       </div>
@@ -47,7 +47,7 @@ function PlaylistModal({ mode, library, busy, onClose, onSubmit }) {
   </div>
 }
 
-export function PlaylistsView({ playlists, library, busy, rowFor, actions }) {
+export function PlaylistsView({ playlists, library, busy, rowFor, actions, golden = false }) {
   const [open, setOpen] = useState(() => new Set(playlists[0] ? [playlists[0].id] : []))
   const [modal, setModal] = useState(null)
   const [copied, setCopied] = useState(null)
@@ -81,7 +81,7 @@ export function PlaylistsView({ playlists, library, busy, rowFor, actions }) {
           <a href={`/playlist/${item.share_token}`} target="_blank" rel="noreferrer">{window.location.origin}/playlist/{item.share_token}</a>
           <button type="button" className="btn small" onClick={() => copy(item)}>{copied === item.id ? 'Copied' : 'Copy link'}</button>
         </div>}
-        {expanded && (item.songs.length ? <div className="nested-rows"><TrackHeader extraLabel="Order / Remove" />
+        {expanded && (item.songs.length ? <div className="nested-rows"><TrackHeader extraLabel="Order / Remove" golden={golden} />
           <ol className="track-rows">{item.songs.map((song, index) => <TrackRow key={song.id} song={song} {...rowFor(song)}
             extra={<span className="playlist-order"><button type="button" className="icon-button" disabled={busy || index === 0}
               aria-label={`Move ${song.title} up`} onClick={() => actions.reorderSong(item, index, -1)}>↑</button>

@@ -100,7 +100,7 @@ export default function DashboardPage() {
         <WalletPanel />
 
         <div className="library-header">
-          <h1>Music library</h1>
+          <h1>Music Library</h1>
           {status === 'ready' && (
             <span className="muted">
               {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}

@@ -14,7 +14,7 @@ export const BURN = 'burn'
 export const ESCROW = 'escrow'
 
 export const TYPE_LABELS = {
-  faucet: 'Faucet claim', upload: 'Upload fee', vote: 'Vote', delegated: 'Delegated vote', listen: 'Paid listen',
+  faucet: 'Faucet claim', upload: 'Upload fee', vote: 'Vote', delegated: 'Delegated vote', golden: 'Golden vote', listen: 'Paid listen',
   payout: 'Creator payout', refund: 'Refund', round: 'Round fixed', start: 'Broadcast started', delegation: 'Delegation set',
   room_fee: 'Room fee', room_vote: 'Room vote', room_payout: 'Room payout', room_refund: 'Room refund',
   transfer: 'Token transfer',
@@ -46,6 +46,11 @@ export function ledgerRows(events, escrowAddress = '', local = null) {
       case 'DelegatedVotesPurchased':
         rows.push({ ...row, type: 'delegated', from: lower(a.voter), to: ESCROW, by: lower(a.delegate), amount: a.amount, songId: song, roundId: round, quantity: Number(a.quantity) })
         break
+      // Amount is the full price; `creatorShare` goes to the uploader and `burned` is destroyed.
+      case 'GoldenVotePurchased':
+        rows.push({ ...row, type: 'golden', from: lower(a.voter), to: lower(a.uploader), amount: a.amount, creatorShare: a.creatorShare,
+          burned: a.burned, songId: song, roundId: round })
+        break
       case 'ListenPaid': rows.push({ ...row, type: 'listen', from: lower(a.listener), to: lower(a.uploader), amount: a.amount, songId: song }); break
       case 'CreatorPaid': rows.push({ ...row, type: 'payout', from: ESCROW, to: lower(a.uploader), amount: a.amount, songId: song, roundId: round }); break
       case 'VoteRefunded': rows.push({ ...row, type: 'refund', from: ESCROW, to: lower(a.voter), amount: a.amount, songId: song, roundId: round }); break
@@ -73,11 +78,16 @@ export function ledgerRows(events, escrowAddress = '', local = null) {
   const zero = '0x' + '00'.repeat(20), used = new Set()
   const transfers = events.filter(event => event.name === 'Transfer')
   const addressOf = party => party === MINT || party === BURN ? zero : party === ESCROW ? escrowAddress.toLowerCase() : party
+  const claim = (tx, from, to, amount) => {
+    const index = transfers.findIndex((event, index) => !used.has(index) && event.tx === tx &&
+      lower(event.args.from) === addressOf(from) && lower(event.args.to) === addressOf(to) && event.args.value === amount)
+    if (index >= 0) used.add(index)
+  }
   for (const row of rows) {
     if (row.amount === null) continue
-    const index = transfers.findIndex((event, index) => !used.has(index) && event.tx === row.tx &&
-      lower(event.args.from) === addressOf(row.from) && lower(event.args.to) === addressOf(row.to) && event.args.value === row.amount)
-    if (index >= 0) used.add(index)
+    // A Golden Vote moves two Transfers: the uploader's share and the burn.
+    if (row.type === 'golden') { claim(row.tx, row.from, row.to, row.creatorShare); claim(row.tx, row.from, BURN, row.burned) }
+    else claim(row.tx, row.from, row.to, row.amount)
   }
   transfers.forEach((event, index) => {
     if (!used.has(index)) rows.push({ key: `${event.tx}:${event.index}`, tx: event.tx, block: event.block, index: event.index, at: event.at,
@@ -101,10 +111,11 @@ export function roomTotals(rows) {
 /** All-time totals for the key numbers. Amounts are in JUKE wei (bigint). */
 export function ledgerTotals(rows) {
   const totals = { minted: 0n, claims: 0, burned: 0n, uploads: 0, listens: 0, listenAmount: 0n, votes: 0, voteAmount: 0n,
-    paidOut: 0n, refunded: 0n, rounds: 0 }
+    paidOut: 0n, refunded: 0n, rounds: 0, golden: 0, goldenBurned: 0n }
   for (const row of rows) {
     if (row.type === 'faucet') { totals.minted += row.amount; totals.claims += 1 }
     if (row.type === 'upload') { totals.burned += row.amount; totals.uploads += 1 }
+    if (row.type === 'golden') { totals.burned += row.burned; totals.goldenBurned += row.burned; totals.golden += 1 }
     if (row.type === 'listen') { totals.listens += 1; totals.listenAmount += row.amount }
     if (row.type === 'vote' || row.type === 'delegated') { totals.votes += row.quantity; totals.voteAmount += row.amount }
     if (row.type === 'payout') totals.paidOut += row.amount
@@ -125,8 +136,10 @@ export function roundResults(rows, nextPayout) {
     const votes = inRound.filter(row => row.type === 'vote' || row.type === 'delegated')
     const songVotes = {}
     for (const row of votes) songVotes[row.songId] = (songVotes[row.songId] || 0) + row.quantity
+    const golden = inRound.find(row => row.type === 'golden')
     return {
       id: round.roundId, startMs: round.startMs, endMs: round.endMs, selected: round.selected, votedCount: round.votedCount, songVotes,
+      golden: golden ? { songId: golden.songId, voter: golden.from } : null,
       votes: votes.reduce((sum, row) => sum + row.quantity, 0),
       voters: new Set(votes.map(row => row.from)).size,
       listens: rows.filter(row => row.type === 'listen' && row.at >= round.startMs && row.at < round.endMs).length,
@@ -150,6 +163,9 @@ export function roundDetail(rows, roundId, nextPayout) {
   const votes = inRound.filter(row => row.type === 'vote' || row.type === 'delegated')
   const refunds = inRound.filter(row => row.type === 'refund')
   const payouts = inRound.filter(row => row.type === 'payout')
+  const goldenRow = inRound.find(row => row.type === 'golden')
+  const golden = goldenRow ? { songId: goldenRow.songId, voter: goldenRow.from, at: goldenRow.at, tx: goldenRow.tx, amount: goldenRow.amount,
+    creatorShare: goldenRow.creatorShare, burned: goldenRow.burned, uploader: goldenRow.to } : null
   const playedVoted = round.selected.slice(0, round.votedCount)
   const paymentsDone = nextPayout === null || roundId < nextPayout
 
@@ -192,10 +208,10 @@ export function roundDetail(rows, roundId, nextPayout) {
 
   const listens = rows.filter(row => row.type === 'listen' && row.at >= round.startMs && row.at < round.endMs)
   const lineup = round.selected.map((id, index) => ({ id, order: index + 1, voted: index < round.votedCount, votes: songs.get(id)?.votes || 0,
-    paidOut: sum(payouts.filter(row => row.songId === id), row => row.amount) }))
+    golden: golden?.songId === id, paidOut: sum(payouts.filter(row => row.songId === id), row => row.amount) }))
 
   return {
-    id: roundId, startMs: round.startMs, endMs: round.endMs, votedCount: round.votedCount, paymentsDone, lineup, ranking,
+    id: roundId, startMs: round.startMs, endMs: round.endMs, votedCount: round.votedCount, paymentsDone, lineup, ranking, golden,
     votes: voteRows, listens,
     voters: [...voters.values()].map(voter => ({ ...voter, songs: voter.songs.size })).sort((a, b) => b.votes - a.votes),
     totals: { votes: votes.reduce((total, row) => total + row.quantity, 0), spent: sum(votes, row => row.amount),
@@ -215,13 +231,13 @@ export function songTotals(rows) {
   return [...songs.values()].sort((a, b) => b.votes - a.votes || b.listens - a.listens || a.id - b.id)
 }
 
-/** Uploaders ranked by JUKE received: paid listens plus creator payouts. */
+/** Uploaders ranked by JUKE received: paid listens, creator payouts and Golden Vote shares. */
 export function uploaderTotals(rows) {
   const owners = new Map()
   for (const row of rows) {
-    if (row.type !== 'listen' && row.type !== 'payout') continue
+    if (row.type !== 'listen' && row.type !== 'payout' && row.type !== 'golden') continue
     const owner = owners.get(row.to) || { address: row.to, earned: 0n, listens: 0, payouts: 0 }
-    owner.earned += row.amount
+    owner.earned += row.type === 'golden' ? row.creatorShare : row.amount
     if (row.type === 'listen') owner.listens += 1
     else owner.payouts += 1
     owners.set(row.to, owner)

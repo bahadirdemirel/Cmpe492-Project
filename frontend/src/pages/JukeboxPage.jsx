@@ -11,7 +11,7 @@ import { TransactionHistory } from '../components/TransactionHistory.jsx'
 import { PaidPlayer } from '../components/PaidPlayer.jsx'
 import { PlaylistsView } from '../components/PlaylistsView.jsx'
 import { RemoteUploadForm } from '../components/RemoteUploadForm.jsx'
-import { RoundHistory } from '../components/RoundHistory.jsx'
+import { VoteHistory } from '../components/VoteHistory.jsx'
 import { TrackHeader, TrackRow } from '../components/TrackRow.jsx'
 import { HeartIcon, QuantityStepper, SearchIcon, Toasts } from '../components/ui.jsx'
 import { VotingDelegation } from '../components/VotingDelegation.jsx'
@@ -19,7 +19,7 @@ import { YourMusic } from '../components/YourMusic.jsx'
 import { VoteDraft } from '../components/VoteDraft.jsx'
 import { draftQuote } from '../music/vote-draft.js'
 import { describeError, useWallet } from '../web3/wallet-context.js'
-import { CHAIN_ID, JUKECOIN_ADDRESS, PLAY_PRICE, VOTE_PRICE, UPLOAD_PRICE } from '../web3/config.js'
+import { CHAIN_ID, GOLDEN_VOTE_PRICE, JUKECOIN_ADDRESS, PLAY_PRICE, VOTE_PRICE, UPLOAD_PRICE } from '../web3/config.js'
 import { readSnapshot, transactionReceipt } from '../web3/jukebox.js'
 import { actionEvent, executeAction, parseAction } from '../music/wallet-actions.js'
 import { plural, votingPhase } from '../music/rounds.js'
@@ -27,6 +27,7 @@ import { plural, votingPhase } from '../music/rounds.js'
 function storedAction(key) { try { return parseAction(localStorage.getItem(key)) } catch { return null } }
 const short = value => value ? `${value.slice(0, 6)}…${value.slice(-4)}` : 'Not linked'
 const SUCCESS = { listen: 'Listen paid directly to the uploader.', vote: 'Paid votes recorded on-chain.', voteFor: 'Delegated votes recorded on-chain.',
+  goldenVote: 'Golden Vote recorded: your song plays first in the next round.',
   setVotingDelegate: 'Voting delegation updated on-chain.', registerSong: 'Track registered on-chain.', registerSunoSong: 'Suno track registered on-chain.' }
 
 export default function JukeboxPage({ sharedPlaylist = null }) {
@@ -192,6 +193,35 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
       title: !canPay ? walletProblem : reason || (!canVote ? 'Choose a valid number of votes within the paying wallet’s balance and any delegated cap.' : `Vote for ${song.title} in the next round`),
       onClick: () => run(() => voteFor(song)) }
   }
+  // One Golden Vote per round, first come first served, paid by the owner's own wallet only.
+  const golden = snapshot?.golden
+  function goldenBlockReason(song) {
+    if (!snapshot?.supportsGoldenVote) return 'This deployment has no Golden Vote.'
+    if (representedOwner) return 'A Golden Vote cannot be delegated. Switch back to your own wallet.'
+    const reason = song ? voteBlockReason(song) : !voting ? 'Voting opens when the broadcast starts.' : !votingOpen ? 'Voting is closed: the next round is fixed.' : ''
+    if (reason) return reason
+    if (golden?.taken) return `${nameOf(golden.taken.voter)} already used the Golden Vote for this round.`
+    if (golden?.cooldown) return `You used the Golden Vote in round #${golden.lastRound}. You can use it again from round #${golden.lastRound + 2}.`
+    if (!canPay) return walletProblem
+    if (wallet.balance === null || wallet.balance < GOLDEN_VOTE_PRICE) return 'A Golden Vote costs 10 JUKE. Claim JUKE from the wallet menu.'
+    return ''
+  }
+  const goldenVote = song => run(() => {
+    const reason = goldenBlockReason(song)
+    if (reason) throw new Error(reason)
+    return start('goldenVote', [voting.id, song.onchain_id], `Golden Vote for ${song.title}`)
+  })
+  // The button next to "Vote +1"; undefined (no column) on deployments without the Golden Vote.
+  function goldenAction(song) {
+    if (!snapshot?.supportsGoldenVote) return undefined
+    // Once someone has used this round's Golden Vote, every Golden button says so.
+    const taken = golden?.taken
+    if (taken) return { label: 'Golden Vote Used', disabled: true, used: true,
+      title: `${nameOf(taken.voter)} used the Golden Vote for ${titleOf(taken.songId)}: it plays first in the next round.` }
+    const reason = goldenBlockReason(song)
+    return { label: '★ Golden Vote', disabled: busy || Boolean(reason),
+      title: reason || `Golden Vote · 10 JUKE: put ${song.title} first in the next round`, onClick: () => goldenVote(song) }
+  }
   async function submitDraft(draft) {
     ensureWallet()
     const [fresh, latestSongs] = await Promise.all([readSnapshot(user.wallet_address, representedOwner), authedRequest('/library/')])
@@ -219,7 +249,8 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   const favoriteFor = id => { const song = librarySong(id); return song ? favoriteAction(song) : null }
   const metaFor = song => <>{song.artist || 'Unknown artist'}{song.uploader_address && ` · uploaded by ${nameOf(song.uploader_address)}`}
     {song.source_url && <> · <a href={song.source_url} target="_blank" rel="noreferrer">Suno ↗</a></>}</>
-  const rowFor = song => ({ meta: metaFor(song), vote: voteAction(song), listen: listenAction(song), favorite: favoriteAction(song) })
+  const rowFor = song => ({ meta: metaFor(song), vote: voteAction(song), golden: goldenAction(song), listen: listenAction(song), favorite: favoriteAction(song) })
+  const goldenColumn = Boolean(snapshot?.supportsGoldenVote)
 
   const playlistActions = {
     create: (title, songIds) => run(async () => {
@@ -259,7 +290,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
   return <AppShell section={tab} tabs={tabs} onSectionChange={setTab} onAir={Boolean(station?.current)} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
     footer={<>{personal
       ? <PaidPlayer key={personal.src} track={personal.track} src={personal.src} onDone={() => setPersonal(null)} favorite={favoriteAction(personal.track)} />
-      : <GlobalPlayer broadcast={station} refresh={room ? room.refresh : refreshLive} label={room ? room.label : ''}
+      : <GlobalPlayer broadcast={station} refresh={room ? room.refresh : refreshLive} label={room ? room.label : ''} nameOf={nameOf}
         favorite={!room && liveSong ? favoriteAction(liveSong) : null} />}
       <Toasts items={toastItems} dismiss={dismiss} /></>}>
       {liveError && <p className="alert-strip error" role="alert">Blockchain updates paused: {liveError}</p>}
@@ -287,7 +318,8 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
       </section>}
 
       {tab === 'live' && <LiveStream snapshot={snapshot} open={votingOpen} secondsLeft={secondsLeft} songOf={songOf} titleOf={titleOf}
-        librarySongs={favoritesFirst} voteAction={voteAction} favoriteFor={favoriteFor} stepper={stepper}
+        librarySongs={favoritesFirst} voteAction={voteAction} favoriteFor={favoriteFor} stepper={stepper} nameOf={nameOf}
+        goldenAction={goldenAction} onOpenLibrary={() => setTab('library')}
         keeper={{ canRun: !busy && canPay,
           finalize: () => run(async () => { ensureWallet(); await wallet.send('finalizeRound', [snapshot.nextFinalize]); await refreshLive() }),
           payouts: () => run(async () => { ensureWallet(); await wallet.send('processPayouts', [snapshot.payoutRound, 32]); await refreshLive() }) }} />}
@@ -298,12 +330,12 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
             <p className="card-help">Shared by {sharedPlaylist.owner} · {plural(sharedPlaylist.songs.length, 'track')}. Votes from here count for the next round, with the same cost, deadline and refunds. Only the owner can edit it.</p></div>
           {stepper}
         </div>
-        <div className="card flush"><TrackHeader /><ol className="track-rows">{sharedPlaylist.songs.map(song => <TrackRow key={song.id} song={song} {...rowFor(song)} />)}</ol></div>
+        <div className="card flush"><TrackHeader golden={goldenColumn} /><ol className="track-rows">{sharedPlaylist.songs.map(song => <TrackRow key={song.id} song={song} {...rowFor(song)} />)}</ol></div>
       </section>}
 
       {tab === 'library' && <section className="page">
         <div className="page-head">
-          <div><h1>Music library</h1><p className="card-help">Search songs, save favorites, vote for the next round, or pay 0.001 JUKE to the uploader to play a song on demand.</p></div>
+          <div><h1>Music Library</h1><p className="card-help">Search songs, save favorites, vote for the next round, or pay 0.001 JUKE to the uploader to play a song on demand.</p></div>
           {stepper}
         </div>
         <div className="library-tools">
@@ -315,13 +347,13 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
           storageKey={`jukebox.vote-draft.${user.id}.${CHAIN_ID}.${JUKECOIN_ADDRESS}.${snapshot.epoch}.${representedOwner || user.wallet_address}`}
           songs={songs} snapshot={snapshot} open={votingOpen} balance={payerBalance} remaining={representedOwner ? represented?.remaining || 0 : null}
           representedOwner={representedOwner} canPay={canPay} busy={busy} submit={draft => run(() => submitDraft(draft))} />}
-        <div className="card flush"><TrackHeader />
+        <div className="card flush"><TrackHeader golden={goldenColumn} />
           <ol className="track-rows">{shown.map(song => <TrackRow key={song.id} song={song} {...rowFor(song)} playing={personal?.track.id === song.id} />)}</ol>
           {!shown.length && <p className="empty-note">{!songs.length ? 'No songs yet. Register a public audio URL in Upload.' : favoritesOnly ? 'No favorites match. Tap the heart on a song to save it.' : 'No songs match your search.'}</p>}
         </div>
       </section>}
 
-      {tab === 'playlists' && <PlaylistsView playlists={playlists} library={activeSongs} busy={busy} rowFor={rowFor} actions={playlistActions} />}
+      {tab === 'playlists' && <PlaylistsView playlists={playlists} library={activeSongs} busy={busy} rowFor={rowFor} golden={goldenColumn} actions={playlistActions} />}
 
       {tab === 'upload' && <RemoteUploadForm key={uploadKey} busy={busy}
         canPay={canPay && wallet.balance !== null && wallet.balance >= UPLOAD_PRICE}
@@ -334,7 +366,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
 
       {tab === 'mine' && <YourMusic snapshot={snapshot} now={chainNow} address={user.wallet_address} onUpload={() => setTab('upload')} />}
 
-      {tab === 'history' && <RoundHistory snapshot={snapshot} account={user.wallet_address} nameOf={nameOf} />}
+      {tab === 'history' && <VoteHistory account={user.wallet_address} titleOf={titleOf} nameOf={nameOf} />}
 
       {tab === 'local' && <LocalJukebox onBroadcast={setRoomPlayer} />}
 
@@ -348,11 +380,11 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
         </div>
         <VotingDelegation snapshot={snapshot} account={wallet.account} canPay={canPay} busy={busy} run={run} start={start}
           representedOwner={representedOwner} setRepresentedOwner={setRepresentedOwner} />
-        <div className="card flush"><div className="card-head padded"><h2>Your uploads ({profile.uploads.length})</h2></div>
-          {profile.uploads.length ? <><TrackHeader /><ol className="track-rows">{profile.uploads.map(song => <TrackRow key={song.id} song={song} {...rowFor(song)} />)}</ol></>
+        <div className="card flush"><div className="card-head padded"><h2>Your Uploads ({profile.uploads.length})</h2></div>
+          {profile.uploads.length ? <><TrackHeader golden={goldenColumn} /><ol className="track-rows">{profile.uploads.map(song => <TrackRow key={song.id} song={song} {...rowFor(song)} />)}</ol></>
             : <p className="empty-note">No songs registered by your linked wallet on this deployment yet.</p>}
         </div>
-        <div className="card"><div className="card-head"><h2>Your playlists ({playlists.length})</h2>
+        <div className="card"><div className="card-head"><h2>Your Playlists ({playlists.length})</h2>
           <button type="button" className="btn small" onClick={() => setTab('playlists')}>Manage playlists</button></div>
           {playlists.length ? <ol className="plain-rows">{playlists.map(item => <li key={item.id}><div><strong>{item.title}</strong>
             <span className="track-meta">{plural(item.songs.length, 'track')} · {item.is_public ? 'shared by link' : 'private'}</span></div></li>)}</ol>

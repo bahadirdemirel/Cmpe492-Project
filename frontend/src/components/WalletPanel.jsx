@@ -44,15 +44,15 @@ export function WalletPanel() {
         <div className="button-row">
           {LOCAL_CHAIN && linkedHere && <button type="button" className="btn" disabled={busy}
             onClick={() => run(getTestEth, '100 test ETH added to your wallet.')}>Get Test 100 ETH</button>}
-          <button type="button" className="btn" disabled={busy || !faucetLoaded || !wallet.canClaim || needsGas}
-            onClick={() => run(wallet.claim, '1000 JukeCoin added. Your balance refreshes automatically.')}>{faucetLoaded ? 'Get 1000 JukeCoin' : 'Checking faucet…'}</button>
+          {/* JukeCoin is offered only once this wallet is linked to the signed-in account. */}
+          {linkedHere && <button type="button" className="btn" disabled={busy || !faucetLoaded || !wallet.canClaim || needsGas}
+            onClick={() => run(wallet.claim, '1000 JukeCoin added. Your balance refreshes automatically.')}>{faucetLoaded ? 'Get 1000 JukeCoin' : 'Checking faucet…'}</button>}
           {!user.wallet_address && <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => walletSession(wallet, 'link'), 'Wallet linked.')}>Link wallet to account</button>}
         </div>
-        {needsGas && faucetLoaded && wallet.canClaim && <p className="card-help small">
-          {LOCAL_CHAIN && linkedHere ? 'Getting JukeCoin needs a small ETH fee. Get test ETH first.'
-            : LOCAL_CHAIN ? 'Getting JukeCoin needs a small ETH fee. Link this wallet to your account, then use Get Test 100 ETH.'
-            : 'Getting JukeCoin needs a small ETH fee. Add some ETH to this wallet first.'}</p>}
-        {faucetLoaded && !wallet.canClaim && <p className="card-help small">JukeCoin already claimed today. Next claim: {new Date(wallet.nextClaimAt * 1000).toLocaleString()}.</p>}
+        {!user.wallet_address && <p className="card-help small">Link this wallet to your account first. Then you can get JukeCoin to vote, upload and pay for listens.</p>}
+        {linkedHere && needsGas && faucetLoaded && wallet.canClaim && <p className="card-help small">
+          {LOCAL_CHAIN ? 'Getting JukeCoin needs a small ETH fee. Get test ETH first.' : 'Getting JukeCoin needs a small ETH fee. Add some ETH to this wallet first.'}</p>}
+        {linkedHere && faucetLoaded && !wallet.canClaim && <p className="card-help small">JukeCoin already claimed today. Next claim: {new Date(wallet.nextClaimAt * 1000).toLocaleString()}.</p>}
         {user.wallet_address && !linkedHere && <p className="field-error">Switch MetaMask to your linked wallet: <span className="mono">{user.wallet_address}</span></p>}
       </>}
     <p className="card-help small">Payments come straight from your wallet. There is no platform deposit or stored balance.</p>

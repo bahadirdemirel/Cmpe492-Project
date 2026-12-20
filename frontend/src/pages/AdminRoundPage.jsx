@@ -58,13 +58,21 @@ export default function AdminRoundPage() {
         <span>{detail.paymentsDone ? 'payouts and refunds sent' : 'the keeper has not processed them yet'}</span></div>
     </dl>
 
-    <Section title="Played Lineup" help="The 3 songs of this round in playing order. Voted songs come first; free places come from the rotation line.">
+    <div className={`card golden-line ${detail.golden ? '' : 'none'}`}>
+      {detail.golden ? <>
+        <span className="golden-star" aria-hidden="true">★</span>
+        <p><strong>Golden Vote</strong> · <strong title={detail.golden.voter}>{nameOf(detail.golden.voter).label}</strong> put <strong>{titleOf(detail.golden.songId)}</strong> first
+          at {timeOf(detail.golden.at)}. Paid {juke(detail.golden.amount)} JUKE: {juke(detail.golden.creatorShare)} to the uploader, {juke(detail.golden.burned)} burned.</p>
+      </> : <p className="faint">No Golden Vote for this round.</p>}
+    </div>
+
+    <Section title="Played Lineup" help="The 3 songs of this round in playing order. A Golden Vote song plays first, then the voted songs; free places come from the rotation line.">
       <table className="data-table">
         <thead><tr><th className="num">#</th><th>Song</th><th>Uploader</th><th>Source</th><th className="num">Votes</th><th className="num">Paid To Creator</th></tr></thead>
         <tbody>{detail.lineup.map(song => <tr key={song.id}>
           <td className="num">{song.order}</td><td><strong>{titleOf(song.id)}</strong></td>
           <td>{uploaderOf(song.id) ? <Party party={nameOf(uploaderOf(song.id))} /> : '—'}</td>
-          <td>{song.voted ? <span className="type-badge pay">★ Voted</span> : <span className="type-badge system">Rotation</span>}</td>
+          <td>{song.golden ? <span className="type-badge gold">★ Golden Vote</span> : song.voted ? <span className="type-badge pay">★ Voted</span> : <span className="type-badge system">Rotation</span>}</td>
           <td className="num">{song.votes}</td><td className="num">{song.voted ? `${juke(song.paidOut)} JUKE` : '—'}</td>
         </tr>)}</tbody>
       </table>

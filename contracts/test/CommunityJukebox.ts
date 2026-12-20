@@ -39,6 +39,74 @@ describe('CommunityJukebox three-song rounds', function () {
       payoutsComplete: data[4], startMs: data[5], endMs: data[6], votedCount: Number(data[7]) };
   }
 
+  it('puts the Golden Vote song first, pays its uploader one vote and burns the rest', async function () {
+    const { box, creator, alice, bob, carol } = await started();
+    const [golden] = await addSongs(box, [20], carol);
+    const supply = await box.totalSupply(), aliceBefore = await box.balanceOf(alice.address), carolBefore = await box.balanceOf(carol.address);
+    // Normal votes would pick 4, 5, 6; the Golden Vote still takes the first place.
+    await box.connect(bob).vote(2, 4, 3);
+    await box.connect(bob).vote(2, 5, 2);
+    await box.connect(bob).vote(2, 6, 1);
+    await expect(box.connect(alice).goldenVote(2, golden)).to.emit(box, 'GoldenVotePurchased')
+      .withArgs(2, golden, alice.address, carol.address, juke('10'), juke('0.001'), juke('9.999'));
+    expect(await box.balanceOf(alice.address)).to.equal(aliceBefore - juke('10'));
+    expect(await box.balanceOf(carol.address)).to.equal(carolBefore + juke('0.001'));
+    expect(await box.totalSupply()).to.equal(supply - juke('9.999'));
+    expect((await box.goldenVotes(2)).map(String)).to.deep.equal([alice.address, String(golden)]);
+    const projected = await box.getVotingStatus();
+    expect(projected[5].map(Number)).to.deep.equal([golden, 4, 5]);
+    await expect(box.connect(creator).goldenVote(2, 5)).to.be.revertedWithCustomError(box, 'GoldenVoteTaken');
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    const fixed = await round(box, 2);
+    expect([fixed.selected, fixed.votedCount]).to.deep.equal([[golden, 4, 5], 3]);
+    // Song 6 dropped to 4th place: its vote is refunded as usual.
+    await expect(box.processPayouts(2, 10)).to.emit(box, 'VoteRefunded').withArgs(2, 6, bob.address, juke('0.001'));
+  });
+
+  it('keeps normal votes on the golden song for its uploader and fills the rest by votes', async function () {
+    const { box, alice, bob } = await started();
+    await box.connect(bob).vote(2, 4, 1);
+    await box.connect(bob).vote(2, 5, 5);
+    await box.connect(alice).goldenVote(2, 5);
+    // Songs 1-3 played in round 1, so the free third place comes from the line: song 6.
+    expect((await box.getVotingStatus())[5].map(Number)).to.deep.equal([5, 4, 6]);
+    await closeVoting(box);
+    await box.finalizeRound(2);
+    expect((await round(box, 2)).selected).to.deep.equal([5, 4, 6]);
+    await expect(box.processPayouts(2, 10)).to.emit(box, 'CreatorPaid').withArgs(2, 5, (await box.getSong(5)).uploader, juke('0.005'));
+  });
+
+  it('makes a Golden Vote wallet skip one round, and follows the normal voting rules', async function () {
+    const { box, alice, bob } = await started();
+    await expect(box.connect(alice).goldenVote(2, 1)).to.be.revertedWithCustomError(box, 'SongUnavailable');
+    await expect(box.connect(alice).goldenVote(3, 4)).to.be.revertedWithCustomError(box, 'VotingClosed');
+    await expect(box.connect(alice).goldenVote(2, 99)).to.be.revertedWithCustomError(box, 'InvalidSong');
+    await box.connect(alice).goldenVote(2, 4);
+    await closeVoting(box);
+    await expect(box.connect(bob).goldenVote(2, 5)).to.be.revertedWithCustomError(box, 'VotingClosed');
+    await box.finalizeRound(2);
+    // Round 2 played 4, 5, 6. Round 3: alice must wait, bob may buy it.
+    await expect(box.connect(alice).goldenVote(3, 1)).to.be.revertedWithCustomError(box, 'GoldenVoteCooldown');
+    await box.connect(bob).goldenVote(3, 1);
+    await closeVoting(box);
+    await box.finalizeRound(3);
+    // Round 3 played 1, 2, 3. Round 4: alice is allowed again, bob is not.
+    await expect(box.connect(bob).goldenVote(4, 4)).to.be.revertedWithCustomError(box, 'GoldenVoteCooldown');
+    await expect(box.connect(alice).goldenVote(4, 4)).to.emit(box, 'GoldenVotePurchased');
+    expect(await box.lastGoldenRound(alice.address)).to.equal(4n);
+  });
+
+  it('charges a Golden Vote only to a wallet holding 10 JUKE, with nothing changed on failure', async function () {
+    const { box, signers } = await started();
+    const poor = signers[9];
+    await box.connect(poor).claimTokens();
+    await box.connect(poor).transfer(signers[0].address, juke('995'));
+    await expect(box.connect(poor).goldenVote(2, 4)).to.be.revertedWithCustomError(box, 'ERC20InsufficientBalance');
+    expect((await box.goldenVotes(2))[0]).to.equal(ethers.ZeroAddress);
+    expect(await box.lastGoldenRound(poor.address)).to.equal(0n);
+  });
+
   it('buys a favorite draft atomically and preserves candidate order', async function () {
     const { box, alice } = await started();
     const before = await box.balanceOf(alice.address);

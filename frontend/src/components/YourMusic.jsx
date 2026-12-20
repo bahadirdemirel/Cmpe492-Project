@@ -1,7 +1,7 @@
 import { formatUnits } from 'ethers'
 import { useEffect, useState } from 'react'
 import { readSongHistory } from '../web3/jukebox.js'
-import { mmss } from '../music/rounds.js'
+import { mmss, plural } from '../music/rounds.js'
 import { ownedSongIds } from '../music/ownership.js'
 
 const REFRESH_MS = 10000
@@ -49,7 +49,7 @@ export function YourMusic({ snapshot, now, address, onUpload }) {
   const totals = history?.key === idsKey ? history.value : null
   const error = history?.key === idsKey ? history.error : ''
   const rows = ids.map(id => {
-    const song = snapshot.songs.get(id), all = totals?.get(id) || { listens: 0, votes: 0, earned: 0n, slots: [] }
+    const song = snapshot.songs.get(id), all = totals?.get(id) || { listens: 0, votes: 0, golden: 0, earned: 0n, slots: [] }
     const played = all.slots.filter(slot => slot.startsAt <= now)
     return { id, song, all, played, votesNow: stats.get(id)?.votes || 0, registeredAt: stats.get(id)?.registeredAt || 0,
       status: statusOf(id, snapshot, all.slots, now) }
@@ -94,7 +94,8 @@ export function YourMusic({ snapshot, now, address, onUpload }) {
               <div><dt>Played in rounds</dt><dd>{totals ? row.played.length : '…'}</dd>
                 <span>{last ? `last ${since(last.startsAt, now)}` : 'not played yet'}</span></div>
               <div><dt>Votes now</dt><dd>{row.votesNow}</dd><span>for the next round</span></div>
-              <div><dt>Votes all time</dt><dd>{totals ? row.all.votes : '…'}</dd><span>direct and delegated</span></div>
+              <div><dt>Votes all time</dt><dd>{totals ? row.all.votes : '…'}</dd>
+                <span>direct and delegated{row.all.golden > 0 && <> · <span className="golden-text">★ {plural(row.all.golden, 'Golden Vote')}</span></>}</span></div>
               <div><dt>Earned</dt><dd className="cyan">{totals ? `${juke(row.all.earned)} JUKE` : '…'}</dd><span>listens and played votes</span></div>
             </dl>
           </li>

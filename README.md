@@ -18,7 +18,8 @@ Boğaziçi University Computer Engineering graduation project: a community Web3 
 - Permissionless on-chain finalization and bounded refund batches. A local development keeper automates them.
 - Revocable voting delegation with an owner-defined per-round spending cap and an expiry; refunds go to the paying owner.
 - Live voting view: countdown, the projected next round, vote bars with the top-3 line, and an activity feed.
-- Historical round results plus song/uploader charts using votes, paid-listen engagement and registration recency.
+- Golden Vote: once per round, the first wallet to pay 10 JUKE puts one song first in the next round. The uploader gets 0.001 JUKE (one vote's price) and the rest is burned. It adds no votes, cannot be delegated, and the same wallet must skip a round before using it again. Golden songs get gold cards and a gold player bar.
+- Vote History: each user sees only their own votes (global and local rooms), with the time, the result and whether the payment or refund was sent, including votes their delegate placed for them and votes they placed for someone else.
 - Shared playlist visitors can sign in and listen or buy votes for the next round.
 - Invite-only local jukebox rooms: one-time 10 JUKE creation, code/link joining, independent broadcasts and owner-defined playlists, voting prices, caps and replay rules. See [local setup and acceptance checks](docs/LOCAL-JUKEBOX.md).
 

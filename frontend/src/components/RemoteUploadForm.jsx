@@ -79,7 +79,7 @@ export function RemoteUploadForm({ busy, canPay, payProblem, submit, inspectSuno
   ] : []
 
   return <section className="page narrow">
-    <div><h1>Upload a track</h1>
+    <div><h1>Upload A Track</h1>
       <p className="card-help">Check your audio link, then fill in the details. Registration costs 0.01 JUKE once, paid from your wallet. New songs join the end of the rotation line.</p></div>
 
     {registered && <div className="success-banner" role="status">
@@ -97,7 +97,7 @@ export function RemoteUploadForm({ busy, canPay, payProblem, submit, inspectSuno
       submit({ url: probe.url, sourceUrl: mode === 'suno' ? source.url : '', title: title.trim(), artist: artist.trim(), durationMs })
     }}>
       <div className="step">
-        <div className="step-head"><span className="step-number cyan">1</span><h2>Audio link check</h2>
+        <div className="step-head"><span className="step-number cyan">1</span><h2>Audio Link Check</h2>
           {stepOneDone && <span className="step-done"><CheckIcon /> Done</span>}</div>
         <div className="segmented" role="group" aria-label="Upload source">
           <button type="button" className={mode === 'audio' ? 'on' : ''} aria-pressed={mode === 'audio'} disabled={busy} onClick={() => changeMode('audio')}>Audio URL</button>
@@ -145,7 +145,7 @@ export function RemoteUploadForm({ busy, canPay, payProblem, submit, inspectSuno
       <div className="divider" />
 
       <fieldset className={`step ${stepOneDone ? '' : 'locked'}`} disabled={!stepOneDone} aria-describedby={stepOneDone ? undefined : 'step-two-lock'}>
-        <div className="step-head"><span className="step-number purple">2</span><h2>Track details</h2>
+        <div className="step-head"><span className="step-number purple">2</span><h2>Track Details</h2>
           {!stepOneDone && <span className="step-lock" id="step-two-lock">Locked until step 1 passes</span>}</div>
         <div className="form-grid">
           <label className="field-label">Song title<input required disabled={working} maxLength={200} value={title} placeholder="e.g. Aurora Drift" onChange={event => setTitle(event.target.value)} /></label>

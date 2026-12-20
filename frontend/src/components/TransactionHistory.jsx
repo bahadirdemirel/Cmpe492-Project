@@ -28,13 +28,14 @@ export function TransactionHistory({ titleOf }) {
   }, [load])
   const visible = rows.filter(row => filter === 'all' || (filter === 'paid' ? row.paid > 0n : filter === 'received' ? row.received > 0n : row.kind === filter))
   const totals = historyTotals(visible)
-  return <section className="card transaction-history"><h1>Transactions & income</h1>
+  return <section className="card transaction-history"><h1>Transactions & Income</h1>
     <p>Confirmed JUKE movements and spending approvals for your linked wallet. Read directly from the chain. Totals cover the loaded transactions; ETH gas is separate.</p>
     {!user.wallet_address ? <p>Link your wallet to read its activity.</p> : <>
       <p className="transaction-hash">{user.wallet_address}</p>
       <div className="toolbar"><label>Activity type<select value={filter} onChange={event => setFilter(event.target.value)}>
         <option value="all">All activity</option><option value="paid">JUKE paid</option><option value="received">JUKE received</option>
         <option value="refund">Refunds</option><option value="creator">Selected-song income</option><option value="listen">Individual listens / income</option>
+        <option value="golden">Golden Vote (uploader's share / income)</option><option value="golden_burn">Golden Vote burns</option>
         <option value="room_fee">Room creation fees</option><option value="approval">Approvals</option></select></label>
         <button className="button" disabled={busy} onClick={() => { void load() }}>Refresh activity</button></div>
       <dl className="wallet-stats"><div><dt>Paid</dt><dd>{amount(totals.paid)} JUKE</dd></div>

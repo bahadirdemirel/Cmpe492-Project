@@ -6,7 +6,7 @@ import { useWallet } from '../web3/wallet-context.js'
 import { LogoMark } from './ui.jsx'
 import { WalletPanel } from './WalletPanel.jsx'
 
-const TAB_LABELS = { shared: 'Shared playlist', live: 'Live stream', library: 'Library', playlists: 'Playlists', upload: 'Upload', local: 'Local jukebox' }
+const TAB_LABELS = { shared: 'Shared Playlist', live: 'Live Stream', library: 'Library', playlists: 'Playlists', upload: 'Upload', local: 'Local Jukebox' }
 
 /** Brand and LIVE badge, the main tabs, the JUKE balance and the account menu (wallet, profile, history, log out). */
 export function AppHeader({ tabs, tab, setTab, onAir, user, onLogout, menuOpen, setMenuOpen }) {
@@ -54,7 +54,7 @@ export function AppHeader({ tabs, tab, setTab, onAir, user, onLogout, menuOpen, 
             <button type="button" role="menuitem" className={tab === 'mine' ? 'on' : ''} onClick={() => openPage('mine')}>Your Musics</button>
             <button type="button" role="menuitem" className={tab === 'transactions' ? 'on' : ''} onClick={() => openPage('transactions')}>Transactions And Income</button>
             <button type="button" role="menuitem" className={tab === 'profile' ? 'on' : ''} onClick={() => openPage('profile')}>Profile And Delegation</button>
-            <button type="button" role="menuitem" className={tab === 'history' ? 'on' : ''} onClick={() => openPage('history')}>Round History And Charts</button>
+            <button type="button" role="menuitem" className={tab === 'history' ? 'on' : ''} onClick={() => openPage('history')}>Vote History</button>
             <button type="button" role="menuitem" className="logout" onClick={onLogout}>Log Out</button>
           </div>
         </div>}

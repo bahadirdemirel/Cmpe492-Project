@@ -65,6 +65,25 @@ test('local room payments get their own types, absorb their transfers and stay o
     tx('RoomCreated', { roomId: 1n, owner: A, requestId: '0x00', amount: 1n }, 'x', 1)]).map(row => row.type), ['transfer'])
 })
 
+test('a Golden Vote is one row that absorbs its uploader share and its burn', () => {
+  const zero = '0x' + '00'.repeat(20)
+  const tx = (name, args, logIndex) => ({ name, args, tx: 'gold', block: 3, index: logIndex, at: 3 })
+  const rows = ledgerRows([
+    tx('Transfer', { from: A, to: B, value: milli(1) }, 0),
+    tx('Transfer', { from: A, to: zero, value: milli(9_999) }, 1),
+    tx('GoldenVotePurchased', { roundId: 4n, songId: 2n, voter: A, uploader: B, amount: milli(10_000), creatorShare: milli(1), burned: milli(9_999) }, 2),
+    event('RoundFinalized', { roundId: 4n, selected: [2n, 5n, 6n], votedCount: 1n, startMs: 1000n, endMs: 4000n }),
+  ])
+  assert.deepEqual(rows.map(row => row.type), ['golden', 'round'])
+  assert.deepEqual([rows[0].from, rows[0].to, rows[0].amount, rows[0].roundId, rows[0].songId], [A, B, milli(10_000), 4, 2])
+  const totals = ledgerTotals(rows)
+  assert.deepEqual([totals.golden, totals.burned, totals.votes], [1, milli(9_999), 0])
+  assert.deepEqual(uploaderTotals(rows).map(owner => [owner.address, owner.earned]), [[B, milli(1)]])
+  assert.deepEqual(roundResults(rows, null)[0].golden, { songId: 2, voter: A })
+  const detail = roundDetail(rows, 4, null)
+  assert.deepEqual([detail.golden.voter, detail.golden.burned, detail.lineup.map(song => song.golden)], [A, milli(9_999), [true, false, false]])
+})
+
 test('one self-listen transfer is represented once and does not hide a separate equal transfer', () => {
   const rows = ledgerRows([
     { name: 'Transfer', args: { from: A, to: A, value: milli(1) }, tx: 'self', block: 1, index: 0, at: 1 },
