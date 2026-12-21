@@ -6,28 +6,30 @@ Boğaziçi University Computer Engineering graduation project: a community Web3 
 
 - Wallet signature login, or password login with a linked wallet.
 - JUKE payments directly from the connected wallet; no platform deposit balance.
-- Individual paid listens transfer 0.001 JUKE directly to the registered uploader.
+- Individual paid listens transfer 1 JUKE directly to the registered uploader.
 - Register a public audio URL, title, artist, duration and uploader on-chain. Audio remains on its original host; the API saves no audio files.
 - Public Google Drive audio links are supported through a bounded, stateless streaming relay, including seeking for global playback.
 - Upload from Suno: resolve a song/share link, preview it, and register its source together with a playable audio URL for synchronized global playback.
 - Personal favorites, shareable playlists and a Profile tab for your uploads and playlists.
-- Buy any number of votes at 0.001 JUKE each. While one round plays, the next round is voted on.
+- Buy any number of votes at 1 JUKE each. While one round plays, the next round is voted on.
 - Every round plays exactly 3 songs, so its length is the sum of their lengths. Voting closes 15 s before the playing round ends.
 - The 3 most-voted songs play (ties: the song voted first wins); free places come from the rotation line. See [Rounds](#rounds).
 - Votes for selected songs pay their uploaders. Votes for songs ranked 4th or lower return in full to the voters' wallets.
 - Permissionless on-chain finalization and bounded refund batches. A local development keeper automates them.
 - Revocable voting delegation with an owner-defined per-round spending cap and an expiry; refunds go to the paying owner.
 - Live voting view: countdown, the projected next round, vote bars with the top-3 line, and an activity feed.
-- Golden Vote: once per round, the first wallet to pay 10 JUKE puts one song first in the next round. The uploader gets 0.001 JUKE (one vote's price) and the rest is burned. It adds no votes, cannot be delegated, and the same wallet must skip a round before using it again. Golden songs get gold cards and a gold player bar.
+- Golden Vote: once per round, the first wallet to pay 10 JUKE puts one song first in the next round. The uploader receives 1 JUKE immediately and the platform treasury receives 9 JUKE. It adds no votes, cannot be delegated, and the same wallet must skip a round before using it again. Golden songs get gold cards and a gold player bar.
 - Vote History: each user sees only their own votes (global and local rooms), with the time, the result and whether the payment or refund was sent, including votes their delegate placed for them and votes they placed for someone else.
 - Shared playlist visitors can sign in and listen or buy votes for the next round.
-- Invite-only local jukebox rooms: one-time 10 JUKE creation, code/link joining, independent broadcasts and owner-defined playlists, voting prices, caps and replay rules. See [local setup and acceptance checks](docs/LOCAL-JUKEBOX.md).
+- Invite-only local jukebox rooms: one-time 100 JUKE creation paid to the platform, code/link joining, independent broadcasts and owner-defined playlists, whole-JUKE voting prices (0 means free), caps and replay rules. See [local setup and acceptance checks](docs/LOCAL-JUKEBOX.md).
 
-Registration currently costs 0.01 JUKE, burned directly from the registering wallet.
+Registration costs 10 JUKE paid directly to the configured platform treasury. No application fee burns JUKE: registration, listening, Golden Vote, room creation and vote settlement preserve total supply. Unselected/cancelled votes receive full refunds. Native gas is separate. ERC-20 precision remains 18 decimals; application fees and their shares are whole JUKE.
 Global listening is free. Public URLs can also be accessed outside this application;
 this is an interface-level paid listening flow, not DRM or private external hosting.
 
 **Detailed Turkish setup, scenarios and acceptance checks:** [docs/WEB-TESTING.md](docs/WEB-TESTING.md).
+
+**Current whole-JUKE payment and zero-burn acceptance checks:** [docs/PAYMENT-TESTS.md](docs/PAYMENT-TESTS.md). Its prices supersede monetary examples in older guides.
 
 **Suno import setup and acceptance checks:** [docs/SUNO-IMPORT.md](docs/SUNO-IMPORT.md).
 Suno embeds provide a preview; global playback requires a public audio-file URL
@@ -107,7 +109,7 @@ The panel is read-only and updates every few seconds:
 
 - **Key numbers:** songs (Suno and direct), users (demo users counted
   separately; admin accounts are not counted), JUKE given by the faucet, JUKE
-  burned by upload fees, JUKE waiting in voting escrow, paid listens, votes, JUKE
+  earned by the platform from registration/Golden/room fees, JUKE waiting in voting escrow, paid listens, votes, JUKE
   in circulation, playlists and favorites.
 - **Live broadcast:** the song playing now, the voting countdown, and the
   current and next round.
@@ -189,7 +191,7 @@ npm.cmd run node
 
 # 2. Deploy, once per fresh node. This deploys CommunityJukebox, not the old token.
 cd contracts
-npm.cmd run deploy:jukecoin:local
+npm.cmd run deploy:jukecoin:local -- --parameters ignition/parameters.local.example.json
 
 # 3. API
 cd backend
@@ -207,6 +209,10 @@ npm.cmd run dev
 
 Set `JUKECOIN_ADDRESS` and `CHAIN_RPC_URL` in `backend/.env`; match them with
 `VITE_JUKECOIN_ADDRESS` and `VITE_CHAIN_RPC_URL` in `frontend/.env.local`.
+
+The parameter example uses public Hardhat account 17 as the platform treasury for local testing. For another deployment supply the intended treasury address explicitly. The treasury is immutable; both the new constructor and event ABI require a fresh deployment. Existing contracts retain their previous rules. The web rejects the old payment model before sending payments. `npm run demo` configures the treasury automatically.
+
+If the development machine cannot load Hardhat's native module, the demo launcher can use a separate compatible runner via `DEMO_HARDHAT_RUNNER` (JSON with `command` and string-array `args`). `DEMO_CONTRACT_ARTIFACTS` optionally supplies that runner's compiled artifacts. These are development-only settings; the normal launcher uses its installed Node/Hardhat directly.
 Default API/web/RPC ports: 8000/5173/8545, chain ID 31337. Restart services after
 changing their environment files. There is no `run_jukebox` Django worker anymore.
 
@@ -287,6 +293,6 @@ does not download their audio. See [the validation report](qa/web/TEST-REPORT.md
 ## Legacy compatibility
 
 The previous `/api/tracks/`, `/api/plays/` endpoints, local-folder importer and
-`JukeCoin.payForPlay` event remain for the mobile prototype. The current web UI
+`CommunityJukebox.payForPlay` compatibility entry point remain for the mobile prototype. It shares the registry's direct-uploader 1 JUKE payment and replay protection with `listen`; `SongPlayed` remains the backend's receipt event. Clients use the reservation's registry song ID instead of the database ID. Unregistered recordings and old-deployment entries cannot reserve a new payment; they must be registered/indexed on the current registry first. Standalone `JukeCoin` is the faucet/token base, not a song registry. The current web UI
 uses `CommunityJukebox.listen` and paid on-chain votes instead. The legacy stream
 URL replay limitation is unchanged. `Jukebox.sol` is an unused toolchain starter.

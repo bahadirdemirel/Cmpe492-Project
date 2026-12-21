@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .chain import ChainError, PaymentError, verify_play_payment
+from .chain_library import current_scope
 from .models import Play, Song
 from .serializers import PlaySerializer, SongSerializer
 
@@ -38,6 +39,14 @@ class PlayCreateView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         song = get_object_or_404(Song, pk=pk, published=True)
+        if song.onchain_id is None:
+            return Response({'detail': 'Register this recording on the current jukebox before buying a play.'}, status=409)
+        try:
+            scope = current_scope()
+        except ChainError as exc:
+            return Response({'detail': str(exc)}, status=502)
+        if any(getattr(song, key) != value for key, value in scope.items()):
+            return Response({'detail': 'This recording belongs to another deployment. Refresh the library.'}, status=409)
         play = Play.objects.create(user=request.user, song=song)
         return Response(PlaySerializer(play).data, status=status.HTTP_201_CREATED)
 
@@ -59,7 +68,9 @@ class PlayConfirmView(APIView):
             )
 
         try:
-            listener = verify_play_payment(tx_hash, play.play_id, play.song_id)
+            if play.song.onchain_id is None:
+                return Response({'detail': 'This recording has no registry payment recipient.'}, status=409)
+            listener = verify_play_payment(tx_hash, play.play_id, play.song.onchain_id)
         except PaymentError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ChainError:

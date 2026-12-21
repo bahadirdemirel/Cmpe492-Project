@@ -9,7 +9,7 @@ describe("JukeCoin", function () {
 
   async function deploy() {
     const [deployer, alice, bob] = await ethers.getSigners();
-    const token = await ethers.deployContract("JukeCoin");
+    const token = await ethers.deployContract("JukeCoin", [(await ethers.getSigners())[17].address]);
     return { token, deployer, alice, bob };
   }
 
@@ -51,25 +51,36 @@ describe("JukeCoin", function () {
   });
 
   describe("payForPlay", function () {
-    const PLAY_PRICE = ethers.parseUnits("0.001", 18);
+    const PLAY_PRICE = ethers.parseUnits("1", 18);
     const playId = ethers.id("play-1");
 
-    it("burns 0.001 JUKE and emits SongPlayed", async function () {
-      const { token, alice } = await deploy();
-      await token.connect(alice).claimTokens();
+    async function registry() {
+      const [uploader, alice] = await ethers.getSigners();
+      const token = await ethers.deployContract('CommunityJukebox', [(await ethers.getSigners())[17].address]);
+      await token.claimTokens();
+      await token.registerSong('https://audio.example/song.mp3', 'Song', 'Uploader', 20000);
+      return { token, uploader, alice };
+    }
 
-      await expect(token.connect(alice).payForPlay(7n, playId))
+    it("pays 1 JUKE directly to the uploader, preserves supply and emits the compatibility event", async function () {
+      const { token, alice, uploader } = await registry();
+      await token.connect(alice).claimTokens();
+      const supply = await token.totalSupply(), uploaderBefore = await token.balanceOf(uploader.address);
+
+      await expect(token.connect(alice).payForPlay(1n, playId))
         .to.emit(token, "SongPlayed")
-        .withArgs(alice.address, 7n, playId, PLAY_PRICE);
+        .withArgs(alice.address, 1n, playId, PLAY_PRICE);
 
       expect(await token.PLAY_PRICE()).to.equal(PLAY_PRICE);
       expect(await token.balanceOf(alice.address)).to.equal(FAUCET_AMOUNT - PLAY_PRICE);
-      expect(await token.totalSupply()).to.equal(FAUCET_AMOUNT - PLAY_PRICE);
+      expect(await token.totalSupply()).to.equal(supply);
+      expect(await token.balanceOf(uploader.address)).to.equal(uploaderBefore + PLAY_PRICE);
+      await expect(token.connect(alice).listen(1n, playId)).to.be.revertedWithCustomError(token, 'InvalidListen');
     });
 
     it("reverts when the balance is too low", async function () {
-      const { token, alice } = await deploy();
-      await expect(token.connect(alice).payForPlay(7n, playId))
+      const { token, alice } = await registry();
+      await expect(token.connect(alice).payForPlay(1n, playId))
         .to.be.revertedWithCustomError(token, "ERC20InsufficientBalance")
         .withArgs(alice.address, 0n, PLAY_PRICE);
     });

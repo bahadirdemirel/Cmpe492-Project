@@ -1,3 +1,7 @@
+# Güncel ücret notu
+
+Bu kılavuz eski sabit süreli yayın modelinden örnekler içerir. Bu branch'teki üç şarkılık tur, tam sayı JUKE ücretleri ve yakımsız ödeme dağılımı için [PAYMENT-TESTS.md](PAYMENT-TESTS.md) ve [README](../README.md) esas alınmalıdır. Aşağıdaki eski ondalık ücretler bu branch'te geçerli değildir.
+
 # Web test rehberi — doğrudan cüzdan, URL kaydı ve ücretli oylama
 
 Bu rehber `feature/features` dalındaki güncel modeli anlatır. Önceki deposit ve

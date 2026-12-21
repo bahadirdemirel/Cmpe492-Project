@@ -11,7 +11,10 @@ class SongSerializer(serializers.ModelSerializer):
 
 
 class PlaySerializer(serializers.ModelSerializer):
-    song_id = serializers.IntegerField(read_only=True)
+    song_id = serializers.SerializerMethodField()
+
+    def get_song_id(self, play):
+        return play.song.onchain_id
 
     class Meta:
         model = Play

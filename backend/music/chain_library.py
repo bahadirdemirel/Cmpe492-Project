@@ -18,17 +18,27 @@ def call(signature, args=(), types=()):
     return bytes.fromhex(result.removeprefix('0x'))
 
 
-def sync_library():
+def current_scope():
+    """Identify the current registry before using an indexed song in a payment."""
     try:
         if int(rpc('eth_chainId', []), 16) != settings.CHAIN_ID:
             raise ChainError('The RPC is connected to the wrong network.')
         epoch = decode(['uint256'], call('epoch()'))[0]
+        return {'chain_id': settings.CHAIN_ID, 'contract_address': settings.JUKECOIN_ADDRESS.lower(), 'chain_epoch': epoch}
+    except ChainError:
+        raise
+    except Exception as exc:
+        raise ChainError('Could not read the current music registry.') from exc
+
+
+def sync_library():
+    try:
+        scope = current_scope()
         count = decode(['uint256'], call('songCount()'))[0]
         try:
             suno_supported = decode(['bool'], call('supportsSunoImport()'))[0]
         except (ChainError, ValueError):
             suno_supported = False
-        scope = {'chain_id': settings.CHAIN_ID, 'contract_address': settings.JUKECOIN_ADDRESS.lower(), 'chain_epoch': epoch}
         known = set(Song.objects.filter(**scope).values_list('onchain_id', flat=True))
         for song_id in range(1, count + 1):
             if song_id in known:

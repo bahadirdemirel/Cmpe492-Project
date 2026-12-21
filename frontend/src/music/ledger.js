@@ -1,6 +1,5 @@
 // Turns the contract's events into the admin panel's transactions table, totals and round results.
 import { formatUnits } from 'ethers'
-import { UPLOAD_PRICE } from '../web3/config.js'
 
 /** JUKE wei → "1,234.5"; empty values → "—". */
 export const juke = value => value === null || value === undefined ? '—'
@@ -10,7 +9,6 @@ export const timeOf = ms => ms ? new Date(ms).toLocaleTimeString('en-GB', { hour
 
 // Where JUKE comes from or goes to when it is not a user's wallet.
 export const MINT = 'mint'
-export const BURN = 'burn'
 export const ESCROW = 'escrow'
 
 export const TYPE_LABELS = {
@@ -39,17 +37,17 @@ export function ledgerRows(events, escrowAddress = '', local = null) {
     const round = a.roundId !== undefined ? Number(a.roundId) : null
     switch (event.name) {
       case 'FaucetClaimed': rows.push({ ...row, type: 'faucet', from: MINT, to: lower(a.account), amount: a.amount }); break
-      case 'SongRegistered': rows.push({ ...row, type: 'upload', from: lower(a.uploader), to: BURN, amount: UPLOAD_PRICE, songId: song, suno: suno.has(song) }); break
+      case 'SongRegistrationPaid': rows.push({ ...row, type: 'upload', from: lower(a.uploader), to: lower(a.treasury), amount: a.amount, songId: song, suno: suno.has(song) }); break
       case 'VotesPurchased':
         if (!delegatedTx.has(event.tx)) rows.push({ ...row, type: 'vote', from: lower(a.voter), to: ESCROW, amount: a.amount, songId: song, roundId: round, quantity: Number(a.quantity) })
         break
       case 'DelegatedVotesPurchased':
         rows.push({ ...row, type: 'delegated', from: lower(a.voter), to: ESCROW, by: lower(a.delegate), amount: a.amount, songId: song, roundId: round, quantity: Number(a.quantity) })
         break
-      // Amount is the full price; `creatorShare` goes to the uploader and `burned` is destroyed.
+      // One purchase splits into the uploader's share and platform income.
       case 'GoldenVotePurchased':
         rows.push({ ...row, type: 'golden', from: lower(a.voter), to: lower(a.uploader), amount: a.amount, creatorShare: a.creatorShare,
-          burned: a.burned, songId: song, roundId: round })
+          treasury: lower(a.treasury), platformShare: a.platformShare, songId: song, roundId: round })
         break
       case 'ListenPaid': rows.push({ ...row, type: 'listen', from: lower(a.listener), to: lower(a.uploader), amount: a.amount, songId: song }); break
       case 'CreatorPaid': rows.push({ ...row, type: 'payout', from: ESCROW, to: lower(a.uploader), amount: a.amount, songId: song, roundId: round }); break
@@ -77,7 +75,7 @@ export function ledgerRows(events, escrowAddress = '', local = null) {
   // Application events describe their matching Transfer once; retain every other real token movement.
   const zero = '0x' + '00'.repeat(20), used = new Set()
   const transfers = events.filter(event => event.name === 'Transfer')
-  const addressOf = party => party === MINT || party === BURN ? zero : party === ESCROW ? escrowAddress.toLowerCase() : party
+  const addressOf = party => party === MINT ? zero : party === ESCROW ? escrowAddress.toLowerCase() : party
   const claim = (tx, from, to, amount) => {
     const index = transfers.findIndex((event, index) => !used.has(index) && event.tx === tx &&
       lower(event.args.from) === addressOf(from) && lower(event.args.to) === addressOf(to) && event.args.value === amount)
@@ -85,8 +83,8 @@ export function ledgerRows(events, escrowAddress = '', local = null) {
   }
   for (const row of rows) {
     if (row.amount === null) continue
-    // A Golden Vote moves two Transfers: the uploader's share and the burn.
-    if (row.type === 'golden') { claim(row.tx, row.from, row.to, row.creatorShare); claim(row.tx, row.from, BURN, row.burned) }
+    // Absorb both real transfers once, even when payer, uploader or treasury coincide.
+    if (row.type === 'golden') { claim(row.tx, row.from, row.to, row.creatorShare); claim(row.tx, row.from, row.treasury, row.platformShare) }
     else claim(row.tx, row.from, row.to, row.amount)
   }
   transfers.forEach((event, index) => {
@@ -110,12 +108,13 @@ export function roomTotals(rows) {
 
 /** All-time totals for the key numbers. Amounts are in JUKE wei (bigint). */
 export function ledgerTotals(rows) {
-  const totals = { minted: 0n, claims: 0, burned: 0n, uploads: 0, listens: 0, listenAmount: 0n, votes: 0, voteAmount: 0n,
-    paidOut: 0n, refunded: 0n, rounds: 0, golden: 0, goldenBurned: 0n }
+  const totals = { minted: 0n, claims: 0, platformIncome: 0n, uploads: 0, listens: 0, listenAmount: 0n, votes: 0, voteAmount: 0n,
+    paidOut: 0n, refunded: 0n, rounds: 0, golden: 0, goldenPlatform: 0n }
   for (const row of rows) {
     if (row.type === 'faucet') { totals.minted += row.amount; totals.claims += 1 }
-    if (row.type === 'upload') { totals.burned += row.amount; totals.uploads += 1 }
-    if (row.type === 'golden') { totals.burned += row.burned; totals.goldenBurned += row.burned; totals.golden += 1 }
+    if (row.type === 'upload') { totals.platformIncome += row.amount; totals.uploads += 1 }
+    if (row.type === 'room_fee') totals.platformIncome += row.amount
+    if (row.type === 'golden') { totals.platformIncome += row.platformShare; totals.goldenPlatform += row.platformShare; totals.golden += 1 }
     if (row.type === 'listen') { totals.listens += 1; totals.listenAmount += row.amount }
     if (row.type === 'vote' || row.type === 'delegated') { totals.votes += row.quantity; totals.voteAmount += row.amount }
     if (row.type === 'payout') totals.paidOut += row.amount
@@ -165,7 +164,7 @@ export function roundDetail(rows, roundId, nextPayout) {
   const payouts = inRound.filter(row => row.type === 'payout')
   const goldenRow = inRound.find(row => row.type === 'golden')
   const golden = goldenRow ? { songId: goldenRow.songId, voter: goldenRow.from, at: goldenRow.at, tx: goldenRow.tx, amount: goldenRow.amount,
-    creatorShare: goldenRow.creatorShare, burned: goldenRow.burned, uploader: goldenRow.to } : null
+    creatorShare: goldenRow.creatorShare, platformShare: goldenRow.platformShare, treasury: goldenRow.treasury, uploader: goldenRow.to } : null
   const playedVoted = round.selected.slice(0, round.votedCount)
   const paymentsDone = nextPayout === null || roundId < nextPayout
 

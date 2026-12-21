@@ -17,7 +17,7 @@ interface IMusicRegistry is IERC20 {
 /// The admission service signs join permissions only; every transaction comes from a user's wallet.
 contract LocalJukebox is EIP712, ReentrancyGuard {
     using SafeERC20 for IERC20;
-    uint256 public constant CREATION_PRICE = 10 ether;
+    uint256 public constant CREATION_PRICE = 100 ether;
     uint256 public constant MAX_PLAYLIST = 50;
     uint256 public constant MAX_CANDIDATES = 24;
     uint256 public constant MAX_VOTERS = 64;
@@ -111,7 +111,7 @@ contract LocalJukebox is EIP712, ReentrancyGuard {
     function configure(uint256 id, uint256[] memory playlist, Rules memory rules) private {
         uint256 minimum = rules.allowRepeats ? rules.tracksPerRound : 2 * rules.tracksPerRound;
         if (rules.tracksPerRound < 1 || rules.tracksPerRound > 5 || rules.maxVotes < 1 || rules.maxVotes > 1000
-            || rules.votePrice > 1 ether || playlist.length < minimum || playlist.length > MAX_PLAYLIST) revert InvalidConfiguration();
+            || rules.votePrice % 1 ether != 0 || playlist.length < minimum || playlist.length > MAX_PLAYLIST) revert InvalidConfiguration();
         Session storage state = sessions[id][++rooms[id].session];
         state.rules = rules; state.nextPayout = 1;
         for (uint256 i; i < playlist.length; ++i) {

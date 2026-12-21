@@ -27,7 +27,7 @@ def receipt(play_id, song_id, price=PLAY_PRICE, status='0x1', address=CONTRACT):
     return {
         'status': status,
         'logs': [
-            {  # the Transfer(listener -> 0x0) emitted by _burn, which must be ignored
+            {  # An unrelated Transfer is not proof of the requested play.
                 'address': address,
                 'topics': ['0xddf252ad' + '0' * 56, word(LISTENER), word(0)],
                 'data': word(price),
@@ -48,12 +48,17 @@ class PlayFlowTests(MediaRootMixin, TestCase):
         music = self.media_root / 'music'
         music.mkdir()
         (music / 'song.mp3').write_bytes(b'ID3 fake audio')
-        self.song = Song.objects.create(title='Song', artist='Artist', file='music/song.mp3')
+        self.song = Song.objects.create(title='Song', artist='Artist', file='music/song.mp3', onchain_id=42,
+                                       chain_id=31337, contract_address=CONTRACT.lower(), chain_epoch=1000)
         self.other_song = Song.objects.create(title='Other', file='music/other.mp3')
 
         self.user = get_user_model().objects.create_user(username='listener')
         self.client = APIClient()
         self.client.force_authenticate(self.user)
+        scope = mock.patch('music.views.current_scope', return_value={
+            'chain_id': 31337, 'contract_address': CONTRACT.lower(), 'chain_epoch': 1000})
+        scope.start()
+        self.addCleanup(scope.stop)
 
     def start_play(self, song=None):
         response = self.client.post(reverse('play-create', args=[(song or self.song).pk]))
@@ -70,7 +75,7 @@ class PlayFlowTests(MediaRootMixin, TestCase):
         play = self.start_play()
         self.assertRegex(play['play_id'], r'^0x[0-9a-f]{64}$')
 
-        response = self.confirm(play, receipt(play['play_id'], self.song.pk))
+        response = self.confirm(play, receipt(play['play_id'], self.song.onchain_id))
         self.assertEqual(response.status_code, 200)
 
         saved = Play.objects.get(pk=play['id'])
@@ -82,26 +87,52 @@ class PlayFlowTests(MediaRootMixin, TestCase):
         self.assertEqual(stream['Content-Type'], 'audio/mpeg')
         self.assertEqual(b''.join(stream.streaming_content), b'ID3 fake audio')
 
+    def test_registered_song_uses_registry_id_instead_of_database_id(self):
+        self.song.onchain_id = 42
+        self.song.save(update_fields=['onchain_id'])
+        play = self.start_play()
+        self.assertEqual(play['song_id'], 42)
+        wrong = self.confirm(play, receipt(play['play_id'], self.song.pk))
+        self.assertEqual(wrong.status_code, 400)
+        self.assertEqual(self.confirm(play, receipt(play['play_id'], 42)).status_code, 200)
+
+    def test_unregistered_or_old_deployment_cannot_reserve_a_payment(self):
+        response = self.client.post(reverse('play-create', args=[self.other_song.pk]))
+        self.assertEqual(response.status_code, 409)
+        for field, value in [('chain_epoch', 999), ('chain_id', 1), ('contract_address', '0x' + '11' * 20)]:
+            original = getattr(self.song, field)
+            setattr(self.song, field, value)
+            self.song.save(update_fields=[field])
+            self.assertEqual(self.client.post(reverse('play-create', args=[self.song.pk])).status_code, 409)
+            setattr(self.song, field, original)
+            self.song.save(update_fields=[field])
+        self.assertEqual(Play.objects.count(), 0)
+
+    def test_reservation_reports_unavailable_registry(self):
+        with mock.patch('music.views.current_scope', side_effect=ChainError('Registry unavailable')):
+            self.assertEqual(self.client.post(reverse('play-create', args=[self.song.pk])).status_code, 502)
+        self.assertEqual(Play.objects.count(), 0)
+
     def test_play_cannot_be_confirmed_twice(self):
         play = self.start_play()
-        self.confirm(play, receipt(play['play_id'], self.song.pk))
-        again = self.confirm(play, receipt(play['play_id'], self.song.pk))
+        self.confirm(play, receipt(play['play_id'], self.song.onchain_id))
+        again = self.confirm(play, receipt(play['play_id'], self.song.onchain_id))
         self.assertEqual(again.status_code, 409)
 
     def test_transaction_cannot_pay_for_two_plays(self):
         first, second = self.start_play(), self.start_play()
-        self.confirm(first, receipt(first['play_id'], self.song.pk))
-        reused = self.confirm(second, receipt(first['play_id'], self.song.pk))
+        self.confirm(first, receipt(first['play_id'], self.song.onchain_id))
+        reused = self.confirm(second, receipt(first['play_id'], self.song.onchain_id))
         self.assertEqual(reused.status_code, 409)
 
     def test_rejects_payments_that_do_not_match(self):
         play = self.start_play()
         cases = {
-            'other play': receipt(word('0x1234'), self.song.pk),
+            'other play': receipt(word('0x1234'), self.song.onchain_id),
             'other song': receipt(play['play_id'], self.other_song.pk),
-            'too cheap': receipt(play['play_id'], self.song.pk, price=PLAY_PRICE - 1),
-            'reverted': receipt(play['play_id'], self.song.pk, status='0x0'),
-            'other contract': receipt(play['play_id'], self.song.pk, address='0x' + '11' * 20),
+            'too cheap': receipt(play['play_id'], self.song.onchain_id, price=PLAY_PRICE - 1),
+            'reverted': receipt(play['play_id'], self.song.onchain_id, status='0x0'),
+            'other contract': receipt(play['play_id'], self.song.onchain_id, address='0x' + '11' * 20),
             'not mined': None,
         }
         for name, rpc_result in cases.items():
@@ -121,7 +152,7 @@ class PlayFlowTests(MediaRootMixin, TestCase):
         play = self.start_play()
         intruder = APIClient()
         intruder.force_authenticate(get_user_model().objects.create_user(username='intruder'))
-        with mock.patch('music.chain.rpc', return_value=receipt(play['play_id'], self.song.pk)):
+        with mock.patch('music.chain.rpc', return_value=receipt(play['play_id'], self.song.onchain_id)):
             response = intruder.post(
                 reverse('play-confirm', args=[play['id']]), {'tx_hash': TX_HASH}, format='json'
             )
@@ -141,7 +172,7 @@ class PlayFlowTests(MediaRootMixin, TestCase):
 
     def test_stream_link_expires(self):
         play = self.start_play()
-        stream_url = self.confirm(play, receipt(play['play_id'], self.song.pk)).json()['stream_url']
+        stream_url = self.confirm(play, receipt(play['play_id'], self.song.onchain_id)).json()['stream_url']
         with mock.patch('music.views.STREAM_TOKEN_MAX_AGE', -1):
             self.assertEqual(APIClient().get(stream_url).status_code, 403)
 

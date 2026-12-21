@@ -1,4 +1,5 @@
-import { hexlify, randomBytes, formatUnits } from 'ethers'
+import { hexlify, randomBytes } from 'ethers'
+import { formatJuke } from '../music/amounts.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/auth-context.js'
@@ -220,7 +221,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
       title: `${nameOf(taken.voter)} used the Golden Vote for ${titleOf(taken.songId)}: it plays first in the next round.` }
     const reason = goldenBlockReason(song)
     return { label: '★ Golden Vote', disabled: busy || Boolean(reason),
-      title: reason || `Golden Vote · 10 JUKE: put ${song.title} first in the next round`, onClick: () => goldenVote(song) }
+      title: reason || `Golden Vote · 10 JUKE: 1 to the uploader, 9 to the platform. Put ${song.title} first in the next round`, onClick: () => goldenVote(song) }
   }
   async function submitDraft(draft) {
     ensureWallet()
@@ -235,8 +236,8 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
       `${quote.votes} votes across ${quote.ids.length} favorites for round #${draft.round}`)
   }
   function listenAction(song) {
-    return { label: '▶ Listen · 0.001', disabled: busy || !canPay || !activeSong(song) || wallet.balance === null || wallet.balance < PLAY_PRICE,
-      title: !canPay ? walletProblem : !activeSong(song) ? 'This track belongs to another deployment.' : 'Pay 0.001 JUKE to the uploader and play this song once',
+    return { label: '▶ Listen · 1', disabled: busy || !canPay || !activeSong(song) || wallet.balance === null || wallet.balance < PLAY_PRICE,
+      title: !canPay ? walletProblem : !activeSong(song) ? 'This track belongs to another deployment.' : 'Pay 1 JUKE to the uploader and play this song once',
       onClick: () => run(() => start('listen', [song.onchain_id, hexlify(randomBytes(32))], `Listen: ${song.title}`, song)) }
   }
   function favoriteAction(song) {
@@ -277,7 +278,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
     }),
   }
 
-  const stepper = <QuantityStepper value={quantity} onChange={setQuantity} total={validQuantity ? formatUnits(BigInt(votes) * VOTE_PRICE, 18) : '—'} />
+  const stepper = <QuantityStepper value={quantity} onChange={setQuantity} total={validQuantity ? formatJuke(BigInt(votes) * VOTE_PRICE, 18) : '—'} />
   const favoriteCount = songs.filter(song => song.is_favorite).length
   const shown = songs.filter(song => (!favoritesOnly || song.is_favorite) && `${song.title} ${song.artist}`.toLowerCase().includes(query.toLowerCase()))
   const liveSong = librarySong(snapshot?.current?.song.id)
@@ -335,7 +336,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
 
       {tab === 'library' && <section className="page">
         <div className="page-head">
-          <div><h1>Music Library</h1><p className="card-help">Search songs, save favorites, vote for the next round, or pay 0.001 JUKE to the uploader to play a song on demand.</p></div>
+          <div><h1>Music Library</h1><p className="card-help">Search songs, save favorites, vote for the next round, or pay 1 JUKE to the uploader to play a song on demand.</p></div>
           {stepper}
         </div>
         <div className="library-tools">
@@ -357,7 +358,7 @@ export default function JukeboxPage({ sharedPlaylist = null }) {
 
       {tab === 'upload' && <RemoteUploadForm key={uploadKey} busy={busy}
         canPay={canPay && wallet.balance !== null && wallet.balance >= UPLOAD_PRICE}
-        payProblem={!canPay ? walletProblem : 'Your wallet needs at least 0.01 JUKE. Claim JUKE from the wallet menu.'}
+        payProblem={!canPay ? walletProblem : 'Your wallet needs at least 10 JUKE. Claim JUKE from the wallet menu.'}
         supportsSunoImport={snapshot?.supportsSunoImport} registered={registered} onOpenLibrary={() => setTab('library')}
         inspectSuno={(url, signal) => authedRequest('/sources/suno/', { method: 'POST', body: { url }, signal })}
         submit={data => run(() => data.sourceUrl

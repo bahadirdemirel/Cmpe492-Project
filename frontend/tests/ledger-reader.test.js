@@ -33,6 +33,7 @@ function fixture(failures = 0) {
         return localInterface.encodeFunctionResult('treasury', [treasury])
       }
       const fn = tokenInterface.parseTransaction(tx).name
+      if (fn === 'treasury') return tokenInterface.encodeFunctionResult(fn, [treasury])
       return tokenInterface.encodeFunctionResult(fn, [fn === 'epoch' ? state.epoch : fn === 'totalSupply' ? 1000n * unit : 0n])
     },
     getLogs: async range => {

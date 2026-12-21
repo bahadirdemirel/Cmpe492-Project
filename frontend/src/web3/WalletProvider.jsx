@@ -1,13 +1,13 @@
 import { BrowserProvider, Contract, JsonRpcProvider, toQuantity } from 'ethers'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CHAIN_ID, CHAIN_NAME, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS } from './config.js'
+import { CHAIN_ID, CHAIN_NAME, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS, PAYMENT_FEES } from './config.js'
 import { WalletContext } from './wallet-context.js'
 import { assertWalletDeployment } from './wallet-network.js'
 import { LOCAL_ABI, TOKEN_LOCAL_ABI, localEvents } from './local-jukebox.js'
 
 const ethereum = typeof window === 'undefined' ? undefined : window.ethereum
 const referenceProvider = new JsonRpcProvider(CHAIN_RPC_URL, undefined, { cacheTimeout: -1 })
-const deployment = { chainId: CHAIN_ID, address: JUKECOIN_ADDRESS, abi: JUKECOIN_ABI, rpcUrl: CHAIN_RPC_URL }
+const deployment = { chainId: CHAIN_ID, address: JUKECOIN_ADDRESS, abi: JUKECOIN_ABI, rpcUrl: CHAIN_RPC_URL, fees: PAYMENT_FEES }
 
 export function WalletProvider({ children }) {
   const [account, setAccount] = useState(null)

@@ -18,7 +18,7 @@ const appKit = PROJECT_ID ? createAppKit({
   storage: walletStorage,
   metadata: {
     name: 'Jukebox',
-    description: 'Claim JukeCoin and pay 0.001 JUKE to play a song.',
+    description: 'Claim JukeCoin and pay 1 JUKE to play a song.',
     url: 'https://github.com/bahadirdemirel/Cmpe492-Project',
     icons: [],
     redirect: {

@@ -16,10 +16,10 @@ import {JukeCoin} from "./JukeCoin.sol";
 ///
 /// One Golden Vote per round puts a track in the first place of that round, whatever the vote counts.
 /// It costs GOLDEN_VOTE_PRICE: the uploader gets the price of one normal vote at once (a golden track
-/// always plays) and the rest is burned, so a Golden Vote for your own track is never free.
+/// always plays) and the rest goes to the platform treasury. No JUKE is burned.
 contract CommunityJukebox is JukeCoin {
-    uint256 public constant UPLOAD_PRICE = 10 ** 16;
-    uint256 public constant VOTE_PRICE = 10 ** 15;
+    uint256 public constant UPLOAD_PRICE = 10 ether;
+    uint256 public constant VOTE_PRICE = 1 ether;
     uint256 public constant GOLDEN_VOTE_PRICE = 10 * 10 ** 18;
     uint256 public constant SONGS_PER_ROUND = 3;
     /// @notice One round playing plus one round being chosen.
@@ -78,6 +78,7 @@ contract CommunityJukebox is JukeCoin {
     mapping(address => uint256) public lastGoldenRound;
 
     event SongRegistered(uint256 indexed songId, address indexed uploader);
+    event SongRegistrationPaid(uint256 indexed songId, address indexed uploader, address treasury, uint256 amount);
     event SunoSongRegistered(uint256 indexed songId, address indexed uploader, string sourceUrl);
     event ListenPaid(address indexed listener, uint256 indexed songId, bytes32 indexed listenId, address uploader, uint256 amount);
     event VotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, uint256 quantity, uint256 amount);
@@ -88,7 +89,7 @@ contract CommunityJukebox is JukeCoin {
     event VotingDelegateSet(address indexed owner, address indexed delegate, uint256 votesPerRound, uint256 expiresAfterRound);
     event DelegatedVotesPurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address delegate, uint256 quantity, uint256 amount);
     event BatchVotesPurchased(uint256 indexed roundId, address indexed payer, address indexed delegate, uint256[] songIds, uint256[] quantities, uint256 amount);
-    event GoldenVotePurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address uploader, uint256 amount, uint256 creatorShare, uint256 burned);
+    event GoldenVotePurchased(uint256 indexed roundId, uint256 indexed songId, address indexed voter, address uploader, address treasury, uint256 amount, uint256 creatorShare, uint256 platformShare);
 
     error InvalidSong();
     error InvalidMetadata();
@@ -104,7 +105,7 @@ contract CommunityJukebox is JukeCoin {
     error GoldenVoteTaken();
     error GoldenVoteCooldown();
 
-    constructor() {
+    constructor(address feeRecipient) JukeCoin(feeRecipient) {
         epoch = block.timestamp;
     }
 
@@ -136,12 +137,13 @@ contract CommunityJukebox is JukeCoin {
     function registerAudioSong(string calldata url, string calldata title, string calldata artist, uint32 durationMs) private returns (uint256 id) {
         if (!validAudioUrl(bytes(url)) || bytes(title).length == 0 || bytes(title).length > 200 || bytes(artist).length > 200
             || durationMs < MIN_DURATION_MS || durationMs > MAX_DURATION_MS) revert InvalidMetadata();
-        _burn(msg.sender, UPLOAD_PRICE);
+        _transfer(msg.sender, treasury, UPLOAD_PRICE);
         id = ++songCount;
         songs[id] = SongInfo(url, title, artist, durationMs, msg.sender);
         registeredAt[id] = block.timestamp;
         appendToLine(id);
         emit SongRegistered(id, msg.sender);
+        emit SongRegistrationPaid(id, msg.sender, treasury, UPLOAD_PRICE);
     }
 
     /// @dev Public HTTPS everywhere; plain local links only on the local development chain.
@@ -197,6 +199,17 @@ contract CommunityJukebox is JukeCoin {
 
     /// @notice Every individual listen pays the uploader directly from the listener wallet.
     function listen(uint256 songId, bytes32 listenId) external {
+        payForListen(songId, listenId);
+    }
+
+    /// @notice Compatibility entry point for the file-play client; songId is a registry ID.
+    /// It shares the direct-uploader payment and replay protection of listen().
+    function payForPlay(uint256 songId, bytes32 playId) external {
+        payForListen(songId, playId);
+        emit SongPlayed(msg.sender, songId, playId, PLAY_PRICE);
+    }
+
+    function payForListen(uint256 songId, bytes32 listenId) private {
         if (songId == 0 || songId > songCount) revert InvalidSong();
         if (listenId == bytes32(0) || usedListenIds[msg.sender][listenId]) revert InvalidListen();
         finalizeDueRounds(2);
@@ -327,6 +340,7 @@ contract CommunityJukebox is JukeCoin {
     function supportsBatchVoting() external pure returns (bool) { return true; }
 
     function supportsGoldenVote() external pure returns (bool) { return true; }
+    function supportsRevenueDistribution() external pure returns (bool) { return true; }
 
     /// @notice Puts `songId` first in `roundId`. One per round, first come first served, paid by the
     /// caller's own wallet only (never by a voting delegate). A wallet that bought the Golden Vote for
@@ -343,10 +357,10 @@ contract CommunityJukebox is JukeCoin {
         goldenVotes[roundId] = GoldenVote(msg.sender, songId);
         lastGoldenRound[msg.sender] = roundId;
         address uploader = songs[songId].uploader;
-        uint256 burned = GOLDEN_VOTE_PRICE - VOTE_PRICE;
+        uint256 platformShare = GOLDEN_VOTE_PRICE - VOTE_PRICE;
         _transfer(msg.sender, uploader, VOTE_PRICE);
-        _burn(msg.sender, burned);
-        emit GoldenVotePurchased(roundId, songId, msg.sender, uploader, GOLDEN_VOTE_PRICE, VOTE_PRICE, burned);
+        _transfer(msg.sender, treasury, platformShare);
+        emit GoldenVotePurchased(roundId, songId, msg.sender, uploader, treasury, GOLDEN_VOTE_PRICE, VOTE_PRICE, platformShare);
     }
 
     /// @notice A favorite-song draft is one atomic wallet payment: every vote succeeds or all revert.

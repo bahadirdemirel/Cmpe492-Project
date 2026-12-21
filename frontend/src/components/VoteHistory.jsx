@@ -11,7 +11,7 @@ const juke = value => Number(formatUnits(value, 18)).toLocaleString('en-US', { m
 const when = ms => ms ? new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'
 
 function resultOf(entry, nameOf) {
-  if (entry.golden) return { tone: 'gold', text: `Plays first → ${juke(entry.creatorShare)} JUKE to the uploader, ${juke(entry.burned)} burned` }
+  if (entry.golden) return { tone: 'gold', text: `Plays first → ${juke(entry.creatorShare)} JUKE to the uploader, ${juke(entry.platformShare)} to the platform` }
   if (entry.result === 'waiting') return { tone: '', text: 'Waiting for the round to be fixed' }
   if (entry.result === 'played') return { tone: 'good', text: 'Played → paid to the uploader' }
   return { tone: 'back', text: entry.forOwner ? `Not chosen → refunded to ${nameOf(entry.forOwner)}` : 'Not chosen → refunded' }
@@ -68,7 +68,7 @@ export function VoteHistory({ account, titleOf, nameOf }) {
         {data?.localError && <p className="alert-strip">Local room votes could not be read: {data.localError}</p>}
         <dl className="card music-totals">
           <div><dt>Votes</dt><dd>{totals.votes}</dd>{totals.golden > 0 && <span className="golden-text">+ ★ {plural(totals.golden, 'Golden Vote')}</span>}</div>
-          <div><dt>JUKE Spent</dt><dd>{juke(totals.spent)}</dd>{totals.burned > 0 && <span>{juke(totals.burned)} burned by Golden Votes</span>}</div>
+          <div><dt>JUKE Spent</dt><dd>{juke(totals.spent)}</dd>{totals.toPlatform > 0 && <span>{juke(totals.toPlatform)} to the platform from Golden Votes</span>}</div>
           <div><dt>JUKE Refunded</dt><dd>{juke(totals.refunded)}</dd>{totals.pending > 0 && <span>{juke(totals.pending)} still pending</span>}</div>
           <div><dt>JUKE To Uploaders</dt><dd className="cyan">{juke(totals.toUploaders)}</dd></div>
           <div><dt>Voted Songs Played</dt><dd>{totals.played} of {totals.decided}</dd><span>rounds already fixed</span></div>

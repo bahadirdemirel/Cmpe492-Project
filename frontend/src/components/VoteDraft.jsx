@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatUnits } from 'ethers'
+import { formatJuke } from '../music/amounts.js'
 import { draftQuote, readDraft } from '../music/vote-draft.js'
 import { VOTE_PRICE } from '../web3/config.js'
 
@@ -18,7 +18,7 @@ export function VoteDraft({ storageKey, songs, snapshot, open = snapshot.voting?
   const total = draft.entries.reduce((sum, row) => sum + (Number.isSafeInteger(Number(row.quantity)) && Number(row.quantity) > 0 && Number(row.quantity) <= 1000 ? Number(row.quantity) : 0), 0)
   return <article className="card vote-draft"><h2>Favorite Vote Draft</h2>
     <p>Choose several favorites, review the total and submit them in one wallet transaction. If any vote is invalid, the entire purchase fails without a JUKE charge.</p>
-    <p>Target round #{draft.round || '—'} · {draft.entries.length}/24 songs · {total} votes · {formatUnits(BigInt(total) * VOTE_PRICE, 18)} JUKE.</p>
+    <p>Target round #{draft.round || '—'} · {draft.entries.length}/24 songs · {total} votes · {formatJuke(BigInt(total) * VOTE_PRICE, 18)} JUKE.</p>
     {representedOwner && <p>Paying owner: {representedOwner}. Your delegate allowance applies to the whole draft.</p>}
     <button className="button" disabled={busy || !snapshot.voting?.id} onClick={() => setDraft({ ...draft, round: snapshot.voting.id })}>Review for current round #{snapshot.voting?.id}</button>
     <ul className="track-list compact">{favorites.map(song => {
@@ -35,7 +35,7 @@ export function VoteDraft({ storageKey, songs, snapshot, open = snapshot.voting?
     {error && <p className="section-help">{error}</p>}{storageWarning && <p className="field-error">{storageWarning}</p>}
     {!snapshot.supportsBatchVoting && <p>This deployment needs the updated voting contract to submit a draft.</p>}
     <button className="button accent" disabled={busy || !canPay || !quote || !snapshot.supportsBatchVoting}
-      onClick={() => submit(draft)}>Buy all draft votes · {quote ? formatUnits(quote.cost, 18) : '—'} JUKE</button>
+      onClick={() => submit(draft)}>Buy all draft votes · {quote ? formatJuke(quote.cost, 18) : '—'} JUKE</button>
     <button className="button" disabled={busy} onClick={() => setDraft({ round: snapshot.voting?.id || 0, entries: [] })}>Clear draft</button>
   </article>
 }

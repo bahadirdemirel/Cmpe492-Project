@@ -1,7 +1,7 @@
 // One command for a fresh demo: chain, contract, 10 songs, demo users, API, keeper, web, scripted round 2 votes and bots.
 // Everything is reset on every start: a new chain and a new demo database (backend/demo.sqlite3).
 import { spawn, spawnSync } from 'node:child_process'
-import { createWriteStream, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, createWriteStream, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
@@ -13,6 +13,9 @@ import {
 const python = process.platform === 'win32' ? join(BACKEND, '.venv', 'Scripts', 'python.exe') : join(BACKEND, '.venv', 'bin', 'python')
 const hardhat = join(CONTRACTS, 'node_modules', 'hardhat', 'dist', 'src', 'cli.js')
 const vite = join(FRONTEND, 'node_modules', 'vite', 'bin', 'vite.js')
+// Optional development runner, e.g. WSL when Windows cannot load Hardhat's native module.
+const hardhatRunner = process.env.DEMO_HARDHAT_RUNNER ? JSON.parse(process.env.DEMO_HARDHAT_RUNNER) : { command: process.execPath, args: [hardhat] }
+if (typeof hardhatRunner.command !== 'string' || !Array.isArray(hardhatRunner.args) || hardhatRunner.args.some(value => typeof value !== 'string')) throw new Error('Invalid DEMO_HARDHAT_RUNNER configuration.')
 const children = []
 let stopping = false
 const rpcPort = Number(new URL(RPC_URL).port || 80), apiPort = Number(new URL(API_URL).port || 80), webPort = Number(new URL(WEB_URL).port || 80)
@@ -73,20 +76,22 @@ async function main() {
   rmSync(BOTS_PAUSED_FLAG, { force: true })
 
   log('Compiling contracts...')
-  run('Contract build', process.execPath, [hardhat, 'build'], { cwd: CONTRACTS })
+  run('Contract build', hardhatRunner.command, [...hardhatRunner.args, 'build'], { cwd: CONTRACTS })
+  if (process.env.DEMO_CONTRACT_ARTIFACTS) cpSync(process.env.DEMO_CONTRACT_ARTIFACTS, join(CONTRACTS, 'artifacts'), { recursive: true })
   log('Starting a fresh local chain...')
-  start('chain', process.execPath, [hardhat, 'node', '--hostname', '127.0.0.1', '--port', String(rpcPort)], { cwd: CONTRACTS })
+  start('chain', hardhatRunner.command, [...hardhatRunner.args, 'node', '--hostname', '127.0.0.1', '--port', String(rpcPort)], { cwd: CONTRACTS })
   await waitFor('Chain', async () => (await fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }) })).ok)
   const provider = await localProvider()
   const { abi, bytecode } = contractAbi()
-  const box = await new ethers.ContractFactory(abi, bytecode, await provider.getSigner(0)).deploy()
+  const treasury = await (await provider.getSigner(17)).getAddress()
+  const box = await new ethers.ContractFactory(abi, bytecode, await provider.getSigner(0)).deploy(treasury)
   await box.waitForDeployment()
   const address = await box.getAddress()
   log(`CommunityJukebox deployed at ${address}`)
   const localArtifact = JSON.parse(await import('node:fs/promises').then(fs => fs.readFile(join(CONTRACTS, 'artifacts/contracts/LocalJukebox.sol/LocalJukebox.json'), 'utf8')))
   const local = await new ethers.ContractFactory(localArtifact.abi, localArtifact.bytecode, await provider.getSigner(0))
-    .deploy(address, await (await provider.getSigner(17)).getAddress(), await (await provider.getSigner(18)).getAddress())
+    .deploy(address, treasury, await (await provider.getSigner(18)).getAddress())
   await local.waitForDeployment()
   const localAddress = await local.getAddress()
   log(`LocalJukebox deployed at ${localAddress}; platform fees: account 17; admission signer: account 18.`)

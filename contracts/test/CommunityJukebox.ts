@@ -9,9 +9,9 @@ describe('CommunityJukebox three-song rounds', function () {
   async function setup() {
     const signers = await ethers.getSigners();
     const [creator, alice, bob, carol, dave] = signers;
-    const box = await ethers.deployContract('CommunityJukebox');
+    const box = await ethers.deployContract('CommunityJukebox', [(await ethers.getSigners())[17].address]);
     for (const signer of [creator, alice, bob, carol, dave]) await box.connect(signer).claimTokens();
-    return { box, creator, alice, bob, carol, dave, signers };
+    return { box, creator, alice, bob, carol, dave, signers, treasury: signers[17] };
   }
   /** Registers one song per duration (seconds); returns their ids. */
   async function addSongs(box: any, seconds: number[], uploader?: any) {
@@ -39,19 +39,43 @@ describe('CommunityJukebox three-song rounds', function () {
       payoutsComplete: data[4], startMs: data[5], endMs: data[6], votedCount: Number(data[7]) };
   }
 
-  it('puts the Golden Vote song first, pays its uploader one vote and burns the rest', async function () {
-    const { box, creator, alice, bob, carol } = await started();
+  it('rejects an empty treasury and transfers each registration fee without changing supply', async function () {
+    const { box, creator, treasury } = await setup();
+    await expect(ethers.deployContract('CommunityJukebox', [ethers.ZeroAddress])).to.be.revertedWithCustomError(box, 'InvalidTreasury');
+    const supply = await box.totalSupply();
+    await expect(box.registerSong('https://audio.example/one.mp3', 'One', '', 20000))
+      .to.emit(box, 'SongRegistrationPaid').withArgs(1, creator.address, treasury.address, juke('10'));
+    await box.registerSunoSong('https://suno.com/song/8ef28503-54d3-4d9d-bced-e3c4c3234017', 'https://audio.example/two.mp3', 'Two', '', 20000);
+    expect(await box.balanceOf(treasury.address)).to.equal(juke('20'));
+    expect(await box.balanceOf(creator.address)).to.equal(juke('980'));
+    expect(await box.totalSupply()).to.equal(supply);
+    await expect(box.connect(creator).transfer(ethers.ZeroAddress, 1)).to.be.revertedWithCustomError(box, 'ERC20InvalidReceiver');
+  });
+
+  it('charges 9 net JUKE when a user gives their own song a Golden Vote', async function () {
+    const { box, creator, treasury } = await started();
+    const before = await box.balanceOf(creator.address), fees = await box.balanceOf(treasury.address), supply = await box.totalSupply();
+    await box.goldenVote(2, 4);
+    expect(await box.balanceOf(creator.address)).to.equal(before - juke('9'));
+    expect(await box.balanceOf(treasury.address)).to.equal(fees + juke('9'));
+    expect(await box.totalSupply()).to.equal(supply);
+  });
+
+  it('puts the Golden Vote song first and splits 1 JUKE to the uploader and 9 to treasury without reducing supply', async function () {
+    const { box, creator, alice, bob, carol, treasury } = await started();
     const [golden] = await addSongs(box, [20], carol);
     const supply = await box.totalSupply(), aliceBefore = await box.balanceOf(alice.address), carolBefore = await box.balanceOf(carol.address);
+    const treasuryBefore = await box.balanceOf(treasury.address);
     // Normal votes would pick 4, 5, 6; the Golden Vote still takes the first place.
     await box.connect(bob).vote(2, 4, 3);
     await box.connect(bob).vote(2, 5, 2);
     await box.connect(bob).vote(2, 6, 1);
     await expect(box.connect(alice).goldenVote(2, golden)).to.emit(box, 'GoldenVotePurchased')
-      .withArgs(2, golden, alice.address, carol.address, juke('10'), juke('0.001'), juke('9.999'));
+      .withArgs(2, golden, alice.address, carol.address, treasury.address, juke('10'), juke('1'), juke('9'));
     expect(await box.balanceOf(alice.address)).to.equal(aliceBefore - juke('10'));
-    expect(await box.balanceOf(carol.address)).to.equal(carolBefore + juke('0.001'));
-    expect(await box.totalSupply()).to.equal(supply - juke('9.999'));
+    expect(await box.balanceOf(carol.address)).to.equal(carolBefore + juke('1'));
+    expect(await box.totalSupply()).to.equal(supply);
+    expect(await box.balanceOf(treasury.address)).to.equal(treasuryBefore + juke('9'));
     expect((await box.goldenVotes(2)).map(String)).to.deep.equal([alice.address, String(golden)]);
     const projected = await box.getVotingStatus();
     expect(projected[5].map(Number)).to.deep.equal([golden, 4, 5]);
@@ -61,7 +85,7 @@ describe('CommunityJukebox three-song rounds', function () {
     const fixed = await round(box, 2);
     expect([fixed.selected, fixed.votedCount]).to.deep.equal([[golden, 4, 5], 3]);
     // Song 6 dropped to 4th place: its vote is refunded as usual.
-    await expect(box.processPayouts(2, 10)).to.emit(box, 'VoteRefunded').withArgs(2, 6, bob.address, juke('0.001'));
+    await expect(box.processPayouts(2, 10)).to.emit(box, 'VoteRefunded').withArgs(2, 6, bob.address, juke('1'));
   });
 
   it('keeps normal votes on the golden song for its uploader and fills the rest by votes', async function () {
@@ -74,7 +98,7 @@ describe('CommunityJukebox three-song rounds', function () {
     await closeVoting(box);
     await box.finalizeRound(2);
     expect((await round(box, 2)).selected).to.deep.equal([5, 4, 6]);
-    await expect(box.processPayouts(2, 10)).to.emit(box, 'CreatorPaid').withArgs(2, 5, (await box.getSong(5)).uploader, juke('0.005'));
+    await expect(box.processPayouts(2, 10)).to.emit(box, 'CreatorPaid').withArgs(2, 5, (await box.getSong(5)).uploader, juke('5'));
   });
 
   it('makes a Golden Vote wallet skip one round, and follows the normal voting rules', async function () {
@@ -111,8 +135,8 @@ describe('CommunityJukebox three-song rounds', function () {
     const { box, alice } = await started();
     const before = await box.balanceOf(alice.address);
     await expect(box.connect(alice).voteBatch(2, [6, 4, 5], [2, 3, 1])).to.emit(box, 'BatchVotesPurchased')
-      .withArgs(2, alice.address, ethers.ZeroAddress, [6, 4, 5], [2, 3, 1], juke('0.006'));
-    expect(await box.balanceOf(alice.address)).to.equal(before - juke('0.006'));
+      .withArgs(2, alice.address, ethers.ZeroAddress, [6, 4, 5], [2, 3, 1], juke('6'));
+    expect(await box.balanceOf(alice.address)).to.equal(before - juke('6'));
     expect((await round(box, 2)).candidates).to.deep.equal([6, 4, 5]);
     expect((await round(box, 2)).counts).to.deep.equal([2, 3, 1]);
   });
@@ -140,7 +164,7 @@ describe('CommunityJukebox three-song rounds', function () {
     expect((await round(box, 2)).candidates).to.deep.equal([]);
     await box.connect(bob).voteBatchFor(alice.address, 2, [4, 5], [3, 1]);
     expect((await box.getDelegation(alice.address, 2))[3]).to.equal(4n);
-    expect(await box.balanceOf(alice.address)).to.equal(ownerBefore - juke('0.004'));
+    expect(await box.balanceOf(alice.address)).to.equal(ownerBefore - juke('4'));
     expect(await box.balanceOf(bob.address)).to.equal(delegateBefore);
   });
 
@@ -184,7 +208,7 @@ describe('CommunityJukebox three-song rounds', function () {
 
     await box.processPayouts(2, 64);
     expect(await box.refunded(2, 10, demo[3].address)).to.equal(true);
-    const expected = ['999.979', '999.981', '999.98', '999.981', '999.979'];
+    const expected = ['979', '981', '980', '981', '979'];
     for (let i = 0; i < 5; i++) expect(await box.balanceOf(demo[i].address)).to.equal(juke(expected[i]));
     expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
 
@@ -203,7 +227,7 @@ describe('CommunityJukebox three-song rounds', function () {
     expect(data.url).to.equal('https://audio.example/1.mp3');
     expect(data.uploader).to.equal(creator.address);
     expect(data.durationMs).to.equal(240000n);
-    expect(await box.balanceOf(creator.address)).to.equal(juke('999.99'));
+    expect(await box.balanceOf(creator.address)).to.equal(juke('990'));
     expect(await line(box)).to.deep.equal([1]);
     expect(box.interface.hasFunction('deposit')).to.equal(false);
   });
@@ -249,8 +273,8 @@ describe('CommunityJukebox three-song rounds', function () {
     const before = await box.balanceOf(creator.address);
     const listenId = ethers.id('listen-1');
     await expect(box.connect(alice).listen(1, listenId)).to.emit(box, 'ListenPaid')
-      .withArgs(alice.address, 1, listenId, creator.address, juke('0.001'));
-    expect(await box.balanceOf(creator.address)).to.equal(before + juke('0.001'));
+      .withArgs(alice.address, 1, listenId, creator.address, juke('1'));
+    expect(await box.balanceOf(creator.address)).to.equal(before + juke('1'));
     expect((await box.getSongStats(2, [1]))[2]).to.deep.equal([1n]);
     await expect(box.connect(alice).listen(1, listenId)).to.be.revertedWithCustomError(box, 'InvalidListen');
   });
@@ -323,7 +347,7 @@ describe('CommunityJukebox three-song rounds', function () {
     await box.connect(alice).vote(2, 4, 2);
     expect(await box.voteCount(2, 4)).to.equal(5n);
     expect(await box.voteQuantity(2, 4, alice.address)).to.equal(5n);
-    expect(await box.balanceOf(alice.address)).to.equal(juke('999.995'));
+    expect(await box.balanceOf(alice.address)).to.equal(juke('995'));
     await expect(box.connect(alice).vote(2, 4, 0)).to.be.revertedWithCustomError(box, 'InvalidVoteQuantity');
     await expect(box.connect(alice).vote(2, 4, 1001)).to.be.revertedWithCustomError(box, 'InvalidVoteQuantity');
     await expect(box.connect(alice).vote(1, 4, 1)).to.be.revertedWithCustomError(box, 'VotingClosed');
@@ -342,9 +366,9 @@ describe('CommunityJukebox three-song rounds', function () {
     expect((await round(box, 2)).selected).to.deep.equal([7, 8, 9]);
     for (let i = 0; i < 5; i++) await box.processPayouts(2, 1);
     expect((await round(box, 2)).payoutsComplete).to.equal(true);
-    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + juke('0.007'));
-    expect(await box.balanceOf(alice.address)).to.equal(juke('999.997'));
-    expect(await box.balanceOf(bob.address)).to.equal(juke('999.998'));
+    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + juke('7'));
+    expect(await box.balanceOf(alice.address)).to.equal(juke('997'));
+    expect(await box.balanceOf(bob.address)).to.equal(juke('998'));
     expect(await box.refunded(2, 10, alice.address)).to.equal(true);
     expect(await box.refunded(2, 10, bob.address)).to.equal(true);
     expect(await box.balanceOf(await box.getAddress())).to.equal(0n);
@@ -388,9 +412,9 @@ describe('CommunityJukebox three-song rounds', function () {
     await box.connect(alice).setVotingDelegate(bob.address, 5, 3);
     const delegateBalance = await box.balanceOf(bob.address);
     await expect(box.connect(bob).voteFor(alice.address, 2, 4, 3)).to.emit(box, 'DelegatedVotesPurchased')
-      .withArgs(2, 4, alice.address, bob.address, 3, juke('0.003'));
+      .withArgs(2, 4, alice.address, bob.address, 3, juke('3'));
     await box.connect(alice).vote(2, 4, 2);
-    expect(await box.balanceOf(alice.address)).to.equal(juke('999.995'));
+    expect(await box.balanceOf(alice.address)).to.equal(juke('995'));
     expect(await box.balanceOf(bob.address)).to.equal(delegateBalance);
     expect(await box.allowance(alice.address, bob.address)).to.equal(0n);
     expect(await box.voteCount(2, 4)).to.equal(5n);

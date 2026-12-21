@@ -62,7 +62,7 @@ export default function AdminRoundPage() {
       {detail.golden ? <>
         <span className="golden-star" aria-hidden="true">★</span>
         <p><strong>Golden Vote</strong> · <strong title={detail.golden.voter}>{nameOf(detail.golden.voter).label}</strong> put <strong>{titleOf(detail.golden.songId)}</strong> first
-          at {timeOf(detail.golden.at)}. Paid {juke(detail.golden.amount)} JUKE: {juke(detail.golden.creatorShare)} to the uploader, {juke(detail.golden.burned)} burned.</p>
+          at {timeOf(detail.golden.at)}. Paid {juke(detail.golden.amount)} JUKE: {juke(detail.golden.creatorShare)} to the uploader, {juke(detail.golden.platformShare)} to the platform.</p>
       </> : <p className="faint">No Golden Vote for this round.</p>}
     </div>
 
@@ -93,7 +93,7 @@ export default function AdminRoundPage() {
     </Section>
 
     <Section title="Every Vote" empty={!detail.votes.length && 'No votes.'}
-      help={`Votes for round #${id} were bought while round #${id - 1} was playing. Each vote costs 0.001 JUKE.`}>
+      help={`Votes for round #${id} were bought while round #${id - 1} was playing. Each vote costs 1 JUKE.`}>
       <table className="data-table">
         <thead><tr><th>Time</th><th>Voter</th><th>Song</th><th className="num">Votes</th><th className="num">Cost</th><th>Placed By</th><th>Result</th></tr></thead>
         <tbody>{detail.votes.map(row => <tr key={row.key}>
@@ -117,7 +117,7 @@ export default function AdminRoundPage() {
     </Section>
 
     <Section title="Paid Listens During This Round" empty={!detail.listens.length && 'Nobody paid for a listen while this round played.'}
-      help={`Listens paid between ${timeOf(detail.startMs)} and ${timeOf(detail.endMs)}. Each costs 0.001 JUKE and goes straight to the uploader.`}>
+      help={`Listens paid between ${timeOf(detail.startMs)} and ${timeOf(detail.endMs)}. Each costs 1 JUKE and goes straight to the uploader.`}>
       <table className="data-table">
         <thead><tr><th>Time</th><th>Listener</th><th>Song</th><th>Uploader (Paid)</th><th className="num">Amount</th><th>Transaction</th></tr></thead>
         <tbody>{detail.listens.map(row => <tr key={row.key}>

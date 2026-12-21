@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Interface } from 'ethers'
-import { assertWalletDeployment } from '../src/web3/wallet-network.js'
+import { assertCurrentFees, assertWalletDeployment } from '../src/web3/wallet-network.js'
 
 const abi = ['function epoch() view returns (uint256)']
 const iface = new Interface(abi)
@@ -26,4 +26,12 @@ test('wallet network validation distinguishes a wrong network from an unavailabl
   await assert.rejects(assertWalletDeployment(provider(1, 1n), provider(1), settings), /Switch MetaMask/)
   await assert.rejects(assertWalletDeployment(provider(1), provider(1, 1n), settings), /application RPC has the wrong chain ID/)
   await assert.rejects(assertWalletDeployment(provider(1), provider(null), settings), /demo services are running/)
+})
+
+test('payments reject old or incorrectly priced contracts before wallet submission', async () => {
+  const fees = { PLAY_PRICE: 1n, VOTE_PRICE: 1n, UPLOAD_PRICE: 10n, GOLDEN_VOTE_PRICE: 10n }
+  const contract = { supportsRevenueDistribution: async () => true, ...Object.fromEntries(Object.entries(fees).map(([name, value]) => [name, async () => value])) }
+  await assertCurrentFees(contract, fees)
+  await assert.rejects(assertCurrentFees({ ...contract, supportsRevenueDistribution: async () => { throw new Error('missing method') } }, fees), /older payment model/)
+  await assert.rejects(assertCurrentFees({ ...contract, PLAY_PRICE: async () => 0n }, fees), /older payment model/)
 })

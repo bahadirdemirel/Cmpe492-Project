@@ -53,7 +53,7 @@ demo testinin zincirini sıfırlamak gerekmez; yeni demo ayrı portlarda kurulab
    dosya herkese açık ve 20 MB'dan küçük olmalıdır. [Drive ses rehberi](DRIVE-AUDIO.md).
 8. **Check audio URL** ile tarayıcı gerçek süreyi bulur. Başlığı/sanatçıyı kontrol et.
 9. **Register Suno song from wallet** işlemini MetaMask'ta onayla. Toplam kayıt
-   bedeli **bir kez 0.01 JUKE**; ayrıca kaynak bağlama ücreti yok.
+   bedeli **bir kez 10 JUKE**, doğrudan platform cüzdanına gider; ayrıca kaynak bağlama ücreti yok ve JUKE yakılmaz.
 10. Library, Profile ve playlist satırlarında **Suno source** bağlantısı görünür.
     Listen ödemesi yükleyiciye gider. Oy, süre bütçesi, art arda yayın ve iade kuralları
     diğer ses URL'leriyle aynıdır. Suno önizlemesi ücretli dinleme sayılmaz.

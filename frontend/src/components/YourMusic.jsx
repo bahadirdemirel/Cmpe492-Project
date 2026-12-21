@@ -90,7 +90,7 @@ export function YourMusic({ snapshot, now, address, onUpload }) {
             <dl className="music-stats">
               <div><dt>Uploaded</dt><dd>{row.registeredAt ? uploadedAt(row.registeredAt) : '—'}</dd>
                 {row.registeredAt > 0 && <span>{since(row.registeredAt * 1000, now)}</span>}</div>
-              <div><dt>Direct listens</dt><dd>{totals ? row.all.listens : '…'}</dd><span>paid listens, 0.001 JUKE each</span></div>
+              <div><dt>Direct listens</dt><dd>{totals ? row.all.listens : '…'}</dd><span>paid listens, 1 JUKE each</span></div>
               <div><dt>Played in rounds</dt><dd>{totals ? row.played.length : '…'}</dd>
                 <span>{last ? `last ${since(last.startsAt, now)}` : 'not played yet'}</span></div>
               <div><dt>Votes now</dt><dd>{row.votesNow}</dd><span>for the next round</span></div>
