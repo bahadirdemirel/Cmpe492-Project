@@ -4,7 +4,7 @@ import { juke, timeOf, TYPE_LABELS } from '../music/ledger.js'
 
 const PAGE = 50
 // Colour groups for the type badges: money moving between people, coins created or destroyed, and system steps.
-const TONE = { faucet: 'mint', upload: 'burn', vote: 'pay', delegated: 'pay', golden: 'gold', listen: 'pay', payout: 'back', refund: 'back',
+const TONE = { faucet: 'mint', upload: 'pay', vote: 'pay', delegated: 'pay', golden: 'gold', listen: 'pay', payout: 'back', refund: 'back',
   round: 'system', start: 'system', delegation: 'system', transfer: 'pay',
   room_fee: 'pay', room_vote: 'pay', room_payout: 'back', room_refund: 'back' }
 
@@ -27,7 +27,7 @@ function details(row, titleOf, nameOf, roomOf) {
     const by = row.type === 'delegated' ? ` · placed by ${nameOf(row.by).label}` : ''
     return `${row.quantity} × ${song}${by}`
   }
-  if (row.type === 'golden') return `★ ${song} plays first · ${juke(row.creatorShare)} to the uploader, ${juke(row.burned)} burned`
+  if (row.type === 'golden') return `★ ${song} plays first · ${juke(row.creatorShare)} to the uploader, ${juke(row.platformShare)} to the platform`
   if (row.type === 'upload') return `${song}${row.suno ? ' · Suno' : ''}`
   return song
 }

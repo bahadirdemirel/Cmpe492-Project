@@ -80,7 +80,7 @@ export function RemoteUploadForm({ busy, canPay, payProblem, submit, inspectSuno
 
   return <section className="page narrow">
     <div><h1>Upload A Track</h1>
-      <p className="card-help">Check your audio link, then fill in the details. Registration costs 0.01 JUKE once, paid from your wallet. New songs join the end of the rotation line.</p></div>
+      <p className="card-help">Check your audio link, then fill in the details. Registration costs 10 JUKE once, paid from your wallet. New songs join the end of the rotation line.</p></div>
 
     {registered && <div className="success-banner" role="status">
       <span className="success-icon"><CheckIcon /></span>
@@ -151,7 +151,7 @@ export function RemoteUploadForm({ busy, canPay, payProblem, submit, inspectSuno
           <label className="field-label">Song title<input required disabled={working} maxLength={200} value={title} placeholder="e.g. Aurora Drift" onChange={event => setTitle(event.target.value)} /></label>
           <label className="field-label">Artist name<input disabled={working} maxLength={200} value={artist} placeholder="e.g. Nova Pulse" onChange={event => setArtist(event.target.value)} /></label>
         </div>
-        <p className="fee-line">Registration fee <strong>0.01 JUKE</strong> · listeners pay you 0.001 JUKE per paid listen, and votes for your song pay you when it plays.</p>
+        <p className="fee-line">Registration fee <strong>10 JUKE to the platform</strong> · listeners pay you 1 JUKE per paid listen, and votes for your song pay you when it plays.</p>
         {stepOneDone && error && <p className="field-error" role="alert">{error}</p>}
         <div className="submit-row">
           <span className={`submit-hint ${ready ? 'ok' : ''}`}>{hint}</span>

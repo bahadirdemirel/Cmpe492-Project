@@ -66,7 +66,7 @@ export default function DashboardPage() {
     try {
       play = await authedRequest(`/tracks/${track.id}/plays/`, { method: 'POST' })
       setPurchase({ trackId: track.id, step: 'wallet' })
-      txHash = await wallet.payForPlay(track.id, play.play_id, () =>
+      txHash = await wallet.payForPlay(play.song_id, play.play_id, () =>
         setPurchase({ trackId: track.id, step: 'mining' }),
       )
     } catch (err) {
@@ -80,7 +80,7 @@ export default function DashboardPage() {
   const canAfford = wallet.balance !== null && wallet.balance >= PLAY_PRICE
   let playHint = ''
   if (!wallet.ready) playHint = 'Connect your wallet to play songs.'
-  else if (!canAfford) playHint = 'You need at least 0.001 JUKE to play a song. Claim some above.'
+  else if (!canAfford) playHint = 'You need at least 1 JUKE to play a song. Claim some above.'
 
   return (
     <div className="dashboard">
@@ -166,10 +166,10 @@ export default function DashboardPage() {
                       type="button"
                       className="button"
                       disabled={!wallet.ready || !canAfford || busy || playing}
-                      aria-label={`Play ${track.title} for 0.001 JukeCoin`}
+                      aria-label={`Play ${track.title} for 1 JukeCoin`}
                       onClick={() => payAndPlay(track)}
                     >
-                      {playing ? 'Playing' : 'Play (0.001 JukeCoin)'}
+                      {playing ? 'Playing' : 'Play (1 JukeCoin)'}
                     </button>
                   </li>
                 )

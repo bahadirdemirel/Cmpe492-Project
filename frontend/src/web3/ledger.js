@@ -45,8 +45,9 @@ export function createLedgerReader(provider, tokenAddress) {
         block: log.blockNumber, index: log.index, at: times.get(log.blockNumber) })))
       cache.toBlock = to
     }
-    const [supply, escrow] = await Promise.all([contract.totalSupply(options), contract.balanceOf(tokenAddress, options)])
-    return { events: [...cache.events], supply, escrow, block, escrowAddress: tokenAddress.toLowerCase(),
+    const [supply, escrow, treasury] = await Promise.all([contract.totalSupply(options), contract.balanceOf(tokenAddress, options),
+      contract.treasury(options).catch(() => '')]) // Older contracts have no treasury getter; their public history still works.
+    return { events: [...cache.events], supply, escrow, block, treasury: treasury.toLowerCase(), escrowAddress: tokenAddress.toLowerCase(),
       local: cache.local ? { address: cache.local, treasury: cache.treasury } : null }
   }
 

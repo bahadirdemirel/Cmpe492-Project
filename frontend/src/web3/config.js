@@ -6,11 +6,12 @@ export const CHAIN_NAME = import.meta.env?.VITE_CHAIN_NAME || 'Hardhat Local'
 export const CHAIN_RPC_URL = import.meta.env?.VITE_CHAIN_RPC_URL || 'http://127.0.0.1:8545'
 export const LOCAL_CHAIN = CHAIN_ID === 31337
 export const TOKEN_DECIMALS = 18
-export const PLAY_PRICE = parseUnits('0.001', 18)
-export const VOTE_PRICE = parseUnits('0.001', 18)
-export const UPLOAD_PRICE = parseUnits('0.01', 18)
-// A Golden Vote: the uploader gets one vote's price, the rest is burned.
+export const PLAY_PRICE = parseUnits('1', 18)
+export const VOTE_PRICE = parseUnits('1', 18)
+export const UPLOAD_PRICE = parseUnits('10', 18)
+// Golden Vote pays 1 JUKE to the uploader and 9 JUKE to the platform.
 export const GOLDEN_VOTE_PRICE = parseUnits('10', 18)
+export const PAYMENT_FEES = { PLAY_PRICE, VOTE_PRICE, UPLOAD_PRICE, GOLDEN_VOTE_PRICE }
 export const FAUCET_AMOUNT = parseUnits('1000', 18)
 // Mirrors CommunityJukebox constants.
 export const SONGS_PER_ROUND = 3
@@ -20,6 +21,12 @@ export const MAX_SONG_SECONDS = 300
 export const JUKECOIN_ABI = [
   'function balanceOf(address) view returns (uint256)',
   'function totalSupply() view returns (uint256)',
+  'function treasury() view returns (address)',
+  'function supportsRevenueDistribution() pure returns (bool)',
+  'function PLAY_PRICE() view returns (uint256)',
+  'function VOTE_PRICE() view returns (uint256)',
+  'function UPLOAD_PRICE() view returns (uint256)',
+  'function GOLDEN_VOTE_PRICE() view returns (uint256)',
   'function claimTokens()',
   'function nextClaimAt(address) view returns (uint256)',
   'function epoch() view returns (uint256)',
@@ -57,6 +64,7 @@ export const JUKECOIN_ABI = [
   'function processPayouts(uint256,uint256)',
   'function getBroadcast() view returns (uint256,uint256,uint256,uint256,bool)',
   'event SongRegistered(uint256 indexed songId,address indexed uploader)',
+  'event SongRegistrationPaid(uint256 indexed songId,address indexed uploader,address treasury,uint256 amount)',
   'event SunoSongRegistered(uint256 indexed songId,address indexed uploader,string sourceUrl)',
   'event ListenPaid(address indexed listener,uint256 indexed songId,bytes32 indexed listenId,address uploader,uint256 amount)',
   'event VotesPurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,uint256 quantity,uint256 amount)',
@@ -69,7 +77,7 @@ export const JUKECOIN_ABI = [
   'event FaucetClaimed(address indexed account,uint256 amount)',
   'event Transfer(address indexed from,address indexed to,uint256 value)',
   'event DelegatedVotesPurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,address delegate,uint256 quantity,uint256 amount)',
-  'event GoldenVotePurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,address uploader,uint256 amount,uint256 creatorShare,uint256 burned)',
+  'event GoldenVotePurchased(uint256 indexed roundId,uint256 indexed songId,address indexed voter,address uploader,address treasury,uint256 amount,uint256 creatorShare,uint256 platformShare)',
   'error FaucetCooldownActive(uint256 nextClaimAt)',
   'error GoldenVoteTaken()', 'error GoldenVoteCooldown()',
   'error ERC20InsufficientBalance(address sender,uint256 balance,uint256 needed)',

@@ -63,7 +63,7 @@ export function voteHistory(events, account) {
     }
     if (name === 'GoldenVotePurchased' && lower(a.voter) === me) {
       entries.push({ ...base, scope: 'global', round, songId, quantity: 0, amount: a.amount, golden: true,
-        creatorShare: a.creatorShare, burned: a.burned, result: 'golden', settled: true })
+        creatorShare: a.creatorShare, platformShare: a.platformShare, result: 'golden', settled: true })
     }
     if (name === 'RoomVotesPurchased' && lower(a.voter) === me) {
       const roomId = Number(a.roomId), session = Number(a.session)
@@ -76,12 +76,12 @@ export function voteHistory(events, account) {
 
 /** Totals over this account's own votes; votes placed for someone else are left out, since they paid. */
 export function voteTotals(entries) {
-  const totals = { votes: 0, golden: 0, spent: 0n, refunded: 0n, toUploaders: 0n, burned: 0n, played: 0, decided: 0, pending: 0n }
+  const totals = { votes: 0, golden: 0, spent: 0n, refunded: 0n, toUploaders: 0n, toPlatform: 0n, played: 0, decided: 0, pending: 0n }
   const played = new Set(), decided = new Set()
   for (const entry of entries) {
     if (entry.forOwner) continue
     totals.spent += entry.amount
-    if (entry.golden) { totals.golden += 1; totals.toUploaders += entry.creatorShare; totals.burned += entry.burned; continue }
+    if (entry.golden) { totals.golden += 1; totals.toUploaders += entry.creatorShare; totals.toPlatform += entry.platformShare; continue }
     totals.votes += entry.quantity
     if (entry.settled && entry.result === 'refunded') totals.refunded += entry.amount
     if (entry.settled && entry.result === 'played') totals.toUploaders += entry.amount

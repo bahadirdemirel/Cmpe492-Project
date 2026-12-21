@@ -17,8 +17,9 @@ export function parseInvite(value, origin) {
 export function roomConfiguration(ids, inputs, library) {
   const tracks = Number(inputs.tracksPerRound), cap = Number(inputs.maxVotes)
   let price
+  if (!/^\d+$/.test(String(inputs.votePrice))) throw new Error('Use a whole JUKE vote price, or 0 for free voting.')
   try { price = parseUnits(inputs.votePrice, 18) } catch { throw new Error('Enter a valid JUKE vote price.') }
-  if (price < 0n || price > parseUnits('1', 18)) throw new Error('Vote price must be between 0 and 1 JUKE.')
+  if (price > (1n << 128n) - 1n) throw new Error('The JUKE vote price is too large.')
   if (!Number.isInteger(tracks) || tracks < 1 || tracks > 5 || !Number.isInteger(cap) || cap < 1 || cap > 1000) throw new Error('Use 1–5 tracks per round and a 1–1000 vote cap.')
   if (new Set(ids).size !== ids.length || ids.length > 50 || ids.length < tracks * (inputs.allowRepeats ? 1 : 2)) throw new Error('Choose enough different songs: at least twice the round size when repeats are disabled, and at most 50.')
   if (ids.some(id => !library.some(song => song.onchain_id === id))) throw new Error('Choose songs from this deployment’s library.')

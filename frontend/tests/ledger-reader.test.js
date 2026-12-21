@@ -22,7 +22,7 @@ function fixture(failures = 0) {
     event(tokenInterface, 'Transfer', [owner, treasury, 10n * unit], token, 2, 0),
     event(localInterface, 'RoomCreated', [1, owner, '0x' + '00'.repeat(32), 10n * unit], local, 2, 1),
   ]
-  const state = { epoch: 123, block: 100, treasuryCalls: 0, ranges: [] }
+  const state = { epoch: 123, block: 100, treasuryCalls: 0, ranges: [], legacy: false }
   const provider = {
     getBlockNumber: async () => state.block,
     getBlock: async number => ({ timestamp: number }),
@@ -33,6 +33,10 @@ function fixture(failures = 0) {
         return localInterface.encodeFunctionResult('treasury', [treasury])
       }
       const fn = tokenInterface.parseTransaction(tx).name
+      if (fn === 'treasury') {
+        if (state.legacy) throw new Error('Older contract has no treasury method')
+        return tokenInterface.encodeFunctionResult(fn, [treasury])
+      }
       return tokenInterface.encodeFunctionResult(fn, [fn === 'epoch' ? state.epoch : fn === 'totalSupply' ? 1000n * unit : 0n])
     },
     getLogs: async range => {
@@ -82,4 +86,13 @@ test('overlapping ledger refreshes share a read, bound log ranges and discard a 
   assert.equal(state.treasuryCalls, 2)
   assert.equal(new Set(restarted.events.map(event => `${event.tx}:${event.index}`)).size, restarted.events.length)
   assert.equal(roomTotals(ledgerRows(restarted.events, token, restarted.local)).rooms, 1)
+})
+
+test('admin history and balances remain readable on an older contract without treasury metadata', async () => {
+  const { state, read } = fixture()
+  state.legacy = true
+  const ledger = await read()
+  assert.equal(ledger.treasury, '')
+  assert.equal(ledger.supply, 1000n * unit)
+  assert.equal(ledgerTotals(ledgerRows(ledger.events, token)).minted, 1000n * unit)
 })

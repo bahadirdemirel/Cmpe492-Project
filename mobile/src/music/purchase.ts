@@ -26,7 +26,7 @@ export async function purchaseTrack(track: Track, request: Request, pay: Pay,
     onStep('reserving');
     const play = await request<Play>(`/tracks/${track.id}/plays/`, { method: 'POST' });
     onStep('wallet');
-    const txHash = await pay(track.id, play.play_id, async hash => {
+    const txHash = await pay(play.song_id, play.play_id, async hash => {
       pending = { track, playId: play.id, txHash: hash };
       onStep('mining');
       await savePending(pending);

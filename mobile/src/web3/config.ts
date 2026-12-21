@@ -6,7 +6,7 @@ export const CHAIN_RPC_URL = process.env.EXPO_PUBLIC_CHAIN_RPC_URL || 'http://10
 export const JUKECOIN_ADDRESS = process.env.EXPO_PUBLIC_JUKECOIN_ADDRESS || '';
 export const PROJECT_ID = process.env.EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID || '';
 export const TOKEN_DECIMALS = 18;
-export const PLAY_PRICE = parseUnits('0.001', TOKEN_DECIMALS);
+export const PLAY_PRICE = parseUnits('1', TOKEN_DECIMALS);
 export const FAUCET_AMOUNT = parseUnits('1000', TOKEN_DECIMALS);
 export const JUKECOIN_ABI = [
   'function balanceOf(address account) view returns (uint256)',

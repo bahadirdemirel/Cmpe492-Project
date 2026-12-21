@@ -101,7 +101,7 @@ export function DashboardScreen() {
   const busy = restoringPayment || (purchase !== null && purchase.step !== 'error');
   const canAfford = wallet.balance !== null && wallet.balance >= PLAY_PRICE;
   const hint = !wallet.ready ? 'Connect your wallet to play songs.'
-    : !canAfford ? 'You need at least 0.001 JUKE to play a song. Claim some above.' : '';
+    : !canAfford ? 'You need at least 1 JUKE to play a song. Claim some above.' : '';
 
   return <View style={styles.fill}>
     <View style={styles.topbar}>
@@ -143,8 +143,8 @@ export function DashboardScreen() {
                 {mine?.step === 'error' && paymentError(mine)}
               </View>
               <Button disabled={!wallet.ready || !canAfford || busy || playing}
-                accessibilityLabel={`Play ${track.title} for 0.001 JukeCoin`} onPress={() => { void payAndPlay(track); }}>
-                {playing ? 'Playing' : 'Play (0.001 JukeCoin)'}
+                accessibilityLabel={`Play ${track.title} for 1 JukeCoin`} onPress={() => { void payAndPlay(track); }}>
+                {playing ? 'Playing' : 'Play (1 JukeCoin)'}
               </Button>
             </View>;
           })}

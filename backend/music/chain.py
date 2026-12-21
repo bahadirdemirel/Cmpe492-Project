@@ -8,8 +8,8 @@ from django.conf import settings
 # keccak256("SongPlayed(address,uint256,bytes32,uint256)"), pinned by a test in contracts/test/JukeCoin.ts
 SONG_PLAYED_TOPIC = '0x4a487cb38049169c54803c9106aeb5c73fc892842427171d03a069cee30b5757'
 
-# JukeCoin.PLAY_PRICE: 0.001 JUKE in base units (18 decimals)
-PLAY_PRICE = 10**15
+# JukeCoin.PLAY_PRICE: 1 whole JUKE in base units (18 decimals)
+PLAY_PRICE = 10**18
 
 
 class ChainError(Exception):

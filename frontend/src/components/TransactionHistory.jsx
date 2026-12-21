@@ -35,7 +35,7 @@ export function TransactionHistory({ titleOf }) {
       <div className="toolbar"><label>Activity type<select value={filter} onChange={event => setFilter(event.target.value)}>
         <option value="all">All activity</option><option value="paid">JUKE paid</option><option value="received">JUKE received</option>
         <option value="refund">Refunds</option><option value="creator">Selected-song income</option><option value="listen">Individual listens / income</option>
-        <option value="golden">Golden Vote (uploader's share / income)</option><option value="golden_burn">Golden Vote burns</option>
+        <option value="golden">Golden Vote (uploader's share / income)</option><option value="golden_platform">Golden Vote platform share</option>
         <option value="room_fee">Room creation fees</option><option value="approval">Approvals</option></select></label>
         <button className="button" disabled={busy} onClick={() => { void load() }}>Refresh activity</button></div>
       <dl className="wallet-stats"><div><dt>Paid</dt><dd>{amount(totals.paid)} JUKE</dd></div>

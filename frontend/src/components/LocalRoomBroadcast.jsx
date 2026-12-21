@@ -1,4 +1,4 @@
-import { formatUnits } from 'ethers'
+import { formatJuke } from '../music/amounts.js'
 import { useEffect, useState } from 'react'
 import { SongCard } from './LiveStream.jsx'
 import { TrackRow } from './TrackRow.jsx'
@@ -23,7 +23,7 @@ export function LocalRoomBroadcast({ snapshot, library, quantity, setQuantity, v
     <div className="card round-header"><div><div className="round-title"><h2>Live Now</h2>
       <span className={`status-pill ${snapshot.voting.open ? 'open' : 'locked'}`}><span className="dot" />
         {snapshot.rules.votingEnabled ? snapshot.voting.open ? 'Voting open' : 'Voting closed' : 'Playlist rotation'}</span></div>
-      <p className="card-help">{snapshot.rules.tracksPerRound} songs per round · {formatUnits(snapshot.rules.votePrice, 18)} JUKE per vote · {snapshot.round?.spent || 0}/{snapshot.rules.maxVotes} votes used this round.</p>
+      <p className="card-help">{snapshot.rules.tracksPerRound} songs per round · {formatJuke(snapshot.rules.votePrice, 18)} JUKE per vote · {snapshot.round?.spent || 0}/{snapshot.rules.maxVotes} votes used this round.</p>
     </div><div className="countdown-box" role="timer"><span className="countdown-label">Voting closes in</span><span className="countdown">{formatClock(secondsLeft)}</span></div></div>
     <div className="card"><div className="card-head"><div><h2>Current Round</h2><p className="card-help">Playing now, in this order.</p></div></div>
       <div className="lineup">{playingIds.map((id, index) => {
@@ -42,7 +42,7 @@ export function LocalRoomBroadcast({ snapshot, library, quantity, setQuantity, v
       })}</div></div>
     <div className="card flush"><div className="card-head padded"><div><h2>Room Playlist</h2>
       <p className="card-help">Vote from the owner’s playlist. Your votes count toward this room’s current limit.</p></div>
-      <QuantityStepper value={quantity} onChange={setQuantity} total={valid ? formatUnits(BigInt(count) * snapshot.rules.votePrice, 18) : '—'} /></div>
+      <QuantityStepper value={quantity} onChange={setQuantity} total={valid ? formatJuke(BigInt(count) * snapshot.rules.votePrice, 18) : '—'} /></div>
       <ol className="track-rows">{snapshot.playlist.map(id => {
         const song = songOf(id), yours = snapshot.round?.candidates.find(item => item.id === id)?.mine || 0
         return song && <TrackRow key={id} song={song} playing={id === current?.song.onchain_id}

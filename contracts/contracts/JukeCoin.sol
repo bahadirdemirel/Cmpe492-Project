@@ -13,8 +13,9 @@ contract JukeCoin is ERC20 {
     /// @notice Minimum time between two claims from the same wallet.
     uint256 public constant FAUCET_COOLDOWN = 1 days;
 
-    /// @notice Price of one song playback (0.001 JUKE), burned from the listener.
-    uint256 public constant PLAY_PRICE = 10 ** 15;
+    /// @notice Price of one song playback (1 whole JUKE).
+    uint256 public constant PLAY_PRICE = 1 ether;
+    address public immutable treasury;
 
     /// @notice Timestamp of each wallet's last faucet claim (0 if never claimed).
     mapping(address account => uint256 timestamp) public lastClaimedAt;
@@ -25,8 +26,12 @@ contract JukeCoin is ERC20 {
     event SongPlayed(address indexed listener, uint256 indexed songId, bytes32 indexed playId, uint256 price);
 
     error FaucetCooldownActive(uint256 nextClaimAt);
+    error InvalidTreasury();
 
-    constructor() ERC20("JukeCoin", "JUKE") {}
+    constructor(address feeRecipient) ERC20("JukeCoin", "JUKE") {
+        if (feeRecipient == address(0) || feeRecipient == address(this)) revert InvalidTreasury();
+        treasury = feeRecipient;
+    }
 
     /// @notice Mints FAUCET_AMOUNT to the caller, at most once per FAUCET_COOLDOWN.
     function claimTokens() external {
@@ -37,14 +42,6 @@ contract JukeCoin is ERC20 {
         _mint(msg.sender, FAUCET_AMOUNT);
 
         emit FaucetClaimed(msg.sender, FAUCET_AMOUNT);
-    }
-
-    /// @notice Pays for one playback by burning PLAY_PRICE from the caller.
-    /// @param songId Backend id of the song being played.
-    /// @param playId One-time id issued by the backend, linking this payment to a user's play request.
-    function payForPlay(uint256 songId, bytes32 playId) external {
-        _burn(msg.sender, PLAY_PRICE); // reverts with ERC20InsufficientBalance if the balance is too low
-        emit SongPlayed(msg.sender, songId, playId, PLAY_PRICE);
     }
 
     /// @notice Earliest timestamp at which `account` can claim again (0 = claim now).

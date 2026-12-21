@@ -120,8 +120,8 @@ export function LiveStream({ snapshot, open, secondsLeft, songOf, titleOf, libra
 
     <div className="card flush">
       <div className="card-head padded">
-        <div><h2>Quick Vote</h2><p className="card-help">Your favorites come first. Each vote costs 0.001 JUKE and counts for the next round.
-          {snapshot.supportsGoldenVote && ' ★ Golden Vote (10 JUKE) puts a song first in the next round: one per round, first come first served.'}</p></div>
+        <div><h2>Quick Vote</h2><p className="card-help">Your favorites come first. Each vote costs 1 JUKE and counts for the next round.
+          {snapshot.supportsGoldenVote && ' ★ Golden Vote (10 JUKE: 1 to the uploader, 9 to the platform) puts a song first in the next round: one per round, first come first served.'}</p></div>
         {stepper}
       </div>
       <ol className="track-rows">{librarySongs.slice(0, QUICK_VOTE_SONGS).map(song => <TrackRow key={song.id} song={song} compact

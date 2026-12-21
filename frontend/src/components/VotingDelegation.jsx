@@ -1,4 +1,5 @@
-import { isAddress, ZeroAddress, formatUnits } from 'ethers'
+import { isAddress, ZeroAddress } from 'ethers'
+import { formatJuke } from '../music/amounts.js'
 import { useState } from 'react'
 import { VOTE_PRICE } from '../web3/config.js'
 
@@ -25,7 +26,7 @@ export function VotingDelegation({ snapshot, account, canPay, busy, run, start, 
         <label className="field-label">Votes per round<input required type="number" min="1" max="1000" step="1" value={limit} onChange={event => setLimit(event.target.value)} /></label>
         <label className="field-label">Active rounds, including this one<input required type="number" min="1" max="144" step="1" value={periods} onChange={event => setPeriods(event.target.value)} /></label>
       </div>
-      <p className="card-help small">At most {Number.isInteger(Number(limit)) && Number(limit) >= 0 && Number(limit) <= 1000 ? formatUnits(BigInt(Number(limit)) * VOTE_PRICE, 18) : '—'} JUKE per round. Renewing or changing a delegate keeps the votes already spent this round.</p>
+      <p className="card-help small">At most {Number.isInteger(Number(limit)) && Number(limit) >= 0 && Number(limit) <= 1000 ? formatJuke(BigInt(Number(limit)) * VOTE_PRICE, 18) : '—'} JUKE per round. Renewing or changing a delegate keeps the votes already spent this round.</p>
       <div className="button-row"><button className="btn primary" disabled={busy || !canPay || !currentRound}>Authorize or update delegate</button>
         <button className="btn" type="button" disabled={busy || !canPay || !active} onClick={() => run(() => start('setVotingDelegate', [ZeroAddress, 0, 0], 'Revoke voting delegate'))}>Revoke</button></div>
     </form>
@@ -39,6 +40,6 @@ export function VotingDelegation({ snapshot, account, canPay, busy, run, start, 
       <button className="btn" disabled={busy || !canPay}>Use delegated voting</button>
       {representedOwner && <button className="btn" type="button" onClick={() => setRepresentedOwner('')}>Use my own votes</button>}
     </form>
-    {representedOwner && <p className="info-strip">Voting for <span className="mono">{representedOwner}</span> · {represented?.owner === representedOwner && represented.delegate === account?.toLowerCase() && represented.remaining > 0 ? `${represented.remaining} delegated votes left · ${formatUnits(represented.balance, 18)} JUKE available` : 'No usable mandate for this wallet this round, or waiting for a refresh.'}</p>}
+    {representedOwner && <p className="info-strip">Voting for <span className="mono">{representedOwner}</span> · {represented?.owner === representedOwner && represented.delegate === account?.toLowerCase() && represented.remaining > 0 ? `${represented.remaining} delegated votes left · ${formatJuke(represented.balance, 18)} JUKE available` : 'No usable mandate for this wallet this round, or waiting for a refresh.'}</p>}
   </div>
 }

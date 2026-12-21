@@ -5,7 +5,7 @@ import { describeError } from '../src/web3/errors.ts';
 
 const track = { id: 7, title: 'Song', artist: 'Artist' };
 const hash = '0x' + 'ab'.repeat(32);
-const play = { id: 12, song_id: 7, play_id: '0x' + 'cd'.repeat(32) };
+const play = { id: 12, song_id: 42, play_id: '0x' + 'cd'.repeat(32) };
 const request: Request = async <T,>() => play as T;
 
 test('reserve, sign, persist hash, and verify use the same play and transaction', async () => {
@@ -15,7 +15,7 @@ test('reserve, sign, persist hash, and verify use the same play and transaction'
     calls.push(path);
     return play as T;
   }, async (songId, nonce, submitted) => {
-    assert.equal(songId, track.id);
+    assert.equal(songId, play.song_id);
     assert.equal(nonce, play.play_id);
     await submitted(hash);
     calls.push('mined');

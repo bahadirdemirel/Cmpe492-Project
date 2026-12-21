@@ -7,7 +7,7 @@ const juke = ethers.parseEther;
 describe('Broadcast continuity during keeper outages', function () {
   async function setup(durations = Array(8).fill(15000)) {
     const [creator, alice, bob] = await ethers.getSigners();
-    const box = await ethers.deployContract('CommunityJukebox');
+    const box = await ethers.deployContract('CommunityJukebox', [(await ethers.getSigners())[17].address]);
     for (const signer of [creator, alice, bob]) await box.connect(signer).claimTokens();
     for (let i = 0; i < durations.length; i++) {
       await box.registerSong(`https://audio.example/${i + 1}.mp3`, `Song ${i + 1}`, 'Creator', durations[i]);
@@ -51,7 +51,7 @@ describe('Broadcast continuity during keeper outages', function () {
       await networkHelpers.time.increaseTo(Math.ceil(Number(first[6]) / 1000) + 600);
       expect((await box.getBroadcast())[0]).not.to.equal(0n);
       expect(await box.lastFinalizedRound()).to.equal(1n);
-      expect(await box.balanceOf(await box.getAddress())).to.equal(juke('0.003'));
+      expect(await box.balanceOf(await box.getAddress())).to.equal(juke('3'));
       const stalled = await networkHelpers.takeSnapshot();
 
       for (let i = 0; await box.canFinalize(); i++) {
@@ -75,7 +75,7 @@ describe('Broadcast continuity during keeper outages', function () {
       await networkHelpers.time.increaseTo(timestamp);
       expect(Array.from(await box.getBroadcast())).to.deep.equal(recorded);
       expect(await box.lastFinalizedRound()).to.equal(1n);
-      expect(await box.balanceOf(await box.getAddress())).to.equal(juke('0.003'));
+      expect(await box.balanceOf(await box.getAddress())).to.equal(juke('3'));
     });
   }
 
@@ -114,11 +114,11 @@ describe('Broadcast continuity during keeper outages', function () {
     expect(await box.canFinalize()).to.equal(true);
     expect(Array.from(await box.getBroadcast())).to.deep.equal(predicted);
     expect((await box.getRound(2))[2]).to.deep.equal([7n, 8n, 9n]);
-    expect(await box.balanceOf(await box.getAddress())).to.equal(juke('0.008'));
+    expect(await box.balanceOf(await box.getAddress())).to.equal(juke('8'));
     await box.processPayouts(2, 64);
     await box.processPayouts(2, 64);
-    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + juke('0.007'));
-    expect(await box.balanceOf(alice.address)).to.equal(aliceBefore - juke('0.007'));
+    expect(await box.balanceOf(creator.address)).to.equal(creatorBefore + juke('7'));
+    expect(await box.balanceOf(alice.address)).to.equal(aliceBefore - juke('7'));
     expect(await box.balanceOf(bob.address)).to.equal(bobBefore);
     expect(await box.refunded(2, 10, alice.address)).to.equal(true);
     expect(await box.refunded(2, 10, bob.address)).to.equal(false);

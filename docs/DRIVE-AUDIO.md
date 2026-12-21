@@ -1,51 +1,52 @@
 # Google Drive ses bağlantıları
 
-Upload → Audio URL alanına `https://drive.google.com/file/d/<id>/view` paylaşım
-bağlantısını doğrudan yapıştırabilirsin. Dosya **Bağlantıya sahip olan herkes →
-Görüntüleyen** olarak paylaşılmalı ve **20 MB'dan küçük** bir ses dosyası olmalı.
+Upload → **Audio URL** alanı `https://drive.google.com/file/d/<id>/view`
+paylaşım bağlantılarını kabul eder. Dosya **Bağlantıya sahip olan herkes →
+Görüntüleyen** olarak paylaşılmalı; **20 MB'dan küçük**, desteklenen bir ses
+dosyası ve kayıt için **15–300 saniye** uzunlukta olmalıdır.
 
-1. Demo hesabıyla giriş yapıp ilgili MetaMask cüzdanını seç.
-2. Upload → Audio URL alanına Drive bağlantısını yapıştır.
-3. Check audio URL de. Bağlantı otomatik olarak standart Drive ses adresine dönüşür.
-4. Gerçek süre görünmeli. Kullanıcının paylaştığı Sencer MP3'ünde **248.04 saniye**
-   doğrulandı. Başlığı ve sanatçıyı gir.
-5. Register URL from wallet işlemini MetaMask'ta onayla. Kayıt bedeli 0.01 JUKE'dir.
-6. Yeni kayıt Library ve Profile'da görünür. Bireysel dinleme, doğrudan/delege oyu
-   ve art arda global yayın diğer kayıtlarla aynı kurallara tabidir.
+## Yükleme ve dinleme
+
+1. Uygulama hesabıyla giriş yapıp eşleşen cüzdanı bağla.
+2. Audio URL alanına dosyanın paylaşım bağlantısını yapıştır.
+3. **Check audio URL** ile doğrula. Bağlantı standart Drive ses adresine dönüşmeli
+   ve gerçek süre okunmalı. Başlık ve sanatçıyı doldur.
+4. **Register URL from wallet** işlemini onayla: **10 JUKE** doğrudan platform
+   treasury cüzdanına gider. Kayıt veya gelir dağıtımı JUKE yakmaz.
+5. Yeni kayıt Library ve Profile'da görünmeli. Başka bir kullanıcı bireysel
+   dinleme aldığında **1 JUKE** kayıtlı yükleyiciye gider. Global canlı yayın
+   ücretsizdir; normal global oy **1 JUKE**'dir. Üç şarkılık tur ve art arda
+   tekrar yasağı Drive kayıtlarına da uygulanır.
+
+Suno/Drive bağlantılarının herkese açık olması, dosyanın uygulama dışında
+alınmasını engellemez. Kaynak dosyayı silmek veya paylaşımı kapatmak oynatımı bozar.
 
 ## Sesin sunulması
 
-Drive'ın önizleme sayfası HTML döndürür. Doğrudan indirme bağlantıları da tarayıcıda
-çapraz kaynak hatası verebilir. Bu nedenle uygulama, public dosyayı
+Drive önizleme sayfası HTML döndürür. Doğrudan indirme bağlantıları tarayıcıda
+çapraz kaynak hatası verebildiği için API public dosyayı
 `GET/HEAD /api/sources/drive/audio/?id=<file-id>` üzerinden akıtır. MP3 API diskine,
-veritabanına veya bir medya kütüphanesine kaydedilmez. Zincirde kalıcı olan adres,
-Google'ın public ses adresidir; yerel API portu zincire yazılmaz.
+veritabanına veya bir medya kütüphanesine kaydedilmez. Zincirde kalıcı olan adres
+Google'ın public ses adresidir; API'nin yerel adresi zincire yazılmaz.
 
-Relay yalnızca sabit Google hostunu ve geçerli dosya kimliklerini kabul eder.
-Yönlendirme takip etmez, Google oturum çerezleri veya kullanıcı kimlik bilgileri
-göndermez. İstekler sınırlandırılır; tek byte-range ile ileri/geri konuma gitme
-desteklenir. Özel/giriş isteyen dosyalar, ses olmayan yanıtlar ve büyük dosyalar
-reddedilir. Bağlantı kapandığında upstream akışı kapanır.
+Relay sabit Google hostunu ve geçerli dosya kimliklerini kabul eder. Yönlendirme
+takip etmez; Google oturum çerezleri veya kullanıcı kimlik bilgileri göndermez.
+İstekler sınırlandırılır; tek byte-range ile ileri/geri konuma gitme desteklenir.
+Özel/giriş isteyen dosyalar, ses olmayan yanıtlar ve büyük dosyalar reddedilir.
+Bağlantı kapandığında upstream akışı kapanır.
 
-Yeni kurulumda güncel Django API'yi başlatmak yeterlidir; yeni migration veya
-kontrat deploy'u gerekmez. Üretim frontend'i normal `VITE_API_URL` adresindeki
-relay'i kullanır.
+Güncel API'yi ve frontend'in `VITE_API_URL` ayarını kullan. Drive relay'i kendi
+başına yeni bir migration veya kontrat gerektirmez; güncel ücret modeline geçiş
+ise [README'deki](../README.md#setup) yeni kontrat dağıtımını gerektirir.
 
-## Çalışan demoya uygulama
+## Kabul kontrolleri
 
-15183 demosunun eski API'si `--noreload` çalıştığından, zinciri ve oturumları
-koruyarak güncel API'nin ek bir örneği 18012 portunda açıldı. Yalnızca Drive sesleri
-için kullanılan geliştirme ayarı `VITE_DEV_DRIVE_AUDIO_API_URL` üretim build'inde
-kullanılmaz. MetaMask RPC'si **18555** olarak kalır.
-
-Ek servis aynı çalışma klasörünün `services.json` dosyasına kaydedilmiştir.
-`stop-isolated.ps1` onu da kapatır ve ilgili geçici frontend ayarını temizler.
-Yeni demo kurulumları Drive sesini kendi güncel API'leri üzerinden sunar.
-
-## Doğrulama
-
-- Kullanıcının gerçek bağlantısı tarayıcıda kontrol edildi: 248.04 saniye,
-  `readyState=4`; ilk ve son 1024 byte için 206/Content-Range doğrulandı.
-- Public akış, seek, geçersiz kimlik, çoklu range, özel/HTML yanıtı, boyut sınırı,
-  yönlendirme engeli, HEAD ve bağlantı kapanması backend testlerinde yer alır.
-- Bu kontrol kayıt veya dinleme ödemesi göndermedi. MetaMask onayı kullanıcıya aittir.
+- Public bir ses dosyasını doğrula, kaydet, bireysel ve canlı yayında oynat.
+  Dinleme ve kayıt ücretlerini [ödeme rehberiyle](PAYMENT-TESTS.md) karşılaştır.
+- Tarayıcı ağ panelinde seek isteğinin `206` ve doğru `Content-Range` döndürdüğünü,
+  HEAD yanıtının uygun tür/boyut bilgisi içerdiğini kontrol et.
+- Geçersiz dosya kimliği, klasör bağlantısı, özel dosya, HTML yanıtı, büyük dosya
+  ve çoklu range isteğini dene. Ses doğrulaması başarısızsa kayıt onayına ilerleme.
+- Backend testleri relay için public akış, seek, boyut sınırı, HEAD,
+  yönlendirme engeli ve bağlantı kapanması durumlarını kapsar. Tekrar çalıştırmak
+  için `backend/` sanal ortamında `python manage.py test` kullan.

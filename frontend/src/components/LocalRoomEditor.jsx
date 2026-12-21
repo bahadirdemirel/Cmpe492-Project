@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { formatUnits } from 'ethers'
+import { formatJuke } from '../music/amounts.js'
 import { roomConfiguration } from '../music/local-rooms.js'
 import { TrackRow } from './TrackRow.jsx'
 
 export function LocalRoomEditor({ library, playlists, initial, disabled, canSubmit = true, submit, label }) {
   const [ids, setIds] = useState(() => initial?.playlist || library.slice(0, 6).map(song => song.onchain_id))
-  const [rules, setRules] = useState(() => initial ? { ...initial.rules, votePrice: formatUnits(initial.rules.votePrice, 18) }
-    : { votePrice: '0.001', maxVotes: 100, tracksPerRound: 3, votingEnabled: true, allowRepeats: false })
+  const [rules, setRules] = useState(() => initial ? { ...initial.rules, votePrice: formatJuke(initial.rules.votePrice, 18) }
+    : { votePrice: '1', maxVotes: 100, tracksPerRound: 3, votingEnabled: true, allowRepeats: false })
   const [error, setError] = useState('')
   function move(index, delta) {
     const updated = [...ids], other = index + delta
@@ -20,7 +20,7 @@ export function LocalRoomEditor({ library, playlists, initial, disabled, canSubm
   }}>
     <div className="form-grid">
       <label className="field-label">Songs per round<input type="number" min="1" max="5" value={rules.tracksPerRound} disabled={disabled} onChange={e => setRules({ ...rules, tracksPerRound: e.target.value })} /></label>
-      <label className="field-label">JUKE per vote<input type="text" inputMode="decimal" value={rules.votePrice} disabled={disabled} onChange={e => setRules({ ...rules, votePrice: e.target.value })} /></label>
+      <label className="field-label">JUKE per vote<input type="text" inputMode="numeric" value={rules.votePrice} disabled={disabled} onChange={e => setRules({ ...rules, votePrice: e.target.value })} /></label>
       <label className="field-label">Votes per member per round<input type="number" min="1" max="1000" value={rules.maxVotes} disabled={disabled} onChange={e => setRules({ ...rules, maxVotes: e.target.value })} /></label>
     </div>
     <label className="check-field"><input type="checkbox" checked={rules.votingEnabled} disabled={disabled} onChange={e => setRules({ ...rules, votingEnabled: e.target.checked })} /> Members can vote</label>

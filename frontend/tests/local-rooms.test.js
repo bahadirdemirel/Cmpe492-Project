@@ -14,14 +14,16 @@ test('invites accept normalized codes and this application’s links, and reject
   }
 })
 const library = Array.from({ length: 6 }, (_, i) => ({ onchain_id: i + 1, duration: 20 }))
-const rules = { votePrice: '0.001', maxVotes: 100, tracksPerRound: 3, votingEnabled: true, allowRepeats: false }
+const rules = { votePrice: '1', maxVotes: 100, tracksPerRound: 3, votingEnabled: true, allowRepeats: false }
 test('room configuration validates ordered unique songs, repeat policy and exact JUKE price', () => {
-  assert.deepEqual(roomConfiguration([6, 5, 4, 3, 2, 1], rules, library), { playlist: [6, 5, 4, 3, 2, 1], rules: ['1000000000000000', 100, 3, true, false] })
+  assert.deepEqual(roomConfiguration([6, 5, 4, 3, 2, 1], rules, library), { playlist: [6, 5, 4, 3, 2, 1], rules: ['1000000000000000000', 100, 3, true, false] })
   assert.throws(() => roomConfiguration([1, 2, 3], rules, library))
   assert.throws(() => roomConfiguration([1, 2, 3, 4, 5, 5], rules, library))
   assert.throws(() => roomConfiguration([1, 2, 3, 4, 5, 99], rules, library))
   assert.throws(() => roomConfiguration([1, 2, 3, 4, 5, 6], { ...rules, votePrice: '-1' }, library))
   assert.equal(roomConfiguration([1, 2, 3], { ...rules, allowRepeats: true, votePrice: '0' }, library).rules[0], '0')
+  assert.equal(roomConfiguration([1, 2, 3], { ...rules, allowRepeats: true, votePrice: '5' }, library).rules[0], '5000000000000000000')
+  for (const votePrice of ['0.1', '1.5', '1.0', '1e2', 'NaN', '340282366920938463464']) assert.throws(() => roomConfiguration([1, 2, 3], { ...rules, allowRepeats: true, votePrice }, library))
 })
 test('one-track rounds leave a real voting window and caps stay bounded', () => {
   assert.throws(() => roomConfiguration([1, 2], { ...rules, tracksPerRound: 1 }, [{ onchain_id: 1, duration: 15 }, { onchain_id: 2, duration: 20 }]))

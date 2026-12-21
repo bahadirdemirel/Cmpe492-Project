@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { draftQuote, readDraft } from '../src/music/vote-draft.js'
 const songs = [4, 5, 6].map(id => ({ onchain_id: id, is_favorite: true }))
-const options = { songs, roundId: 2, targetRound: 2, open: true, balance: 10n ** 18n }
+const options = { songs, roundId: 2, targetRound: 2, open: true, balance: 10n * 10n ** 18n }
 test('draft quotes exact total cost and preserves the chosen tie order', () => {
   assert.deepEqual(draftQuote([{ id: 6, quantity: '2' }, { id: 4, quantity: '3' }], options), {
-    ids: [6, 4], quantities: [2, 3], votes: 5, cost: 5000000000000000n,
+    ids: [6, 4], quantities: [2, 3], votes: 5, cost: 5n * 10n ** 18n,
   })
 })
 test('draft refuses stale rounds, repeats, removed favorites, invalid quantities and insufficient budgets', () => {

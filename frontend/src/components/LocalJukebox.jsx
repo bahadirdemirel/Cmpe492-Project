@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { formatUnits } from 'ethers'
+import { formatJuke } from '../music/amounts.js'
 import { useAuth } from '../auth/auth-context.js'
 import { useWallet, describeError } from '../web3/wallet-context.js'
 import { LocalRoomBroadcast } from './LocalRoomBroadcast.jsx'
@@ -111,7 +111,7 @@ function LocalWorkspace({ config, onBroadcast }) {
   }
   async function approve(cost) {
     if (cost > 0n && await localAllowance(config, wallet.account) < cost) {
-      setNotice(`Approve exactly ${formatUnits(cost, 18)} JUKE for this payment, then confirm the room action.`)
+      setNotice(`Approve exactly ${formatJuke(cost, 18)} JUKE for this payment, then confirm the room action.`)
       await transact('approve', [cost.toString()])
     }
   }
@@ -187,7 +187,7 @@ function LocalWorkspace({ config, onBroadcast }) {
               if (!await activateDraft(item)) { setTitle(item.title); setShowCreate(true); setNotice('This room has not been paid for yet. Complete the creation form below.') }
             })}>Recover creation</button>}</div></li>)}</ul></section>
         {showCreate && <section className="card room-setup"><div><h2>Create A Local Jukebox</h2>
-          <p className="card-help">One payment of {formatUnits(config.creation_price, 18)} JUKE to the platform. Your room stays open until you close it.</p></div>
+          <p className="card-help">One payment of {formatJuke(config.creation_price, 18)} JUKE to the platform. Your room stays open until you close it.</p></div>
           <p className="card-help small">Joining and live listening are free. An invite controls app access; song URLs and on-chain activity remain public.</p>
           <label className="field-label">Room name<input maxLength="120" value={title} disabled={busy} onChange={event => setTitle(event.target.value)} /></label>
           {library.length > 0 && <LocalRoomEditor library={library} playlists={playlists} disabled={busy} canSubmit={canPay}
@@ -202,7 +202,7 @@ function LocalWorkspace({ config, onBroadcast }) {
             navigate('/local')
           })}>Leave room</button>}
           {snapshot?.closed ? <p className="notice">This room is closed. Existing results and payments remain available.</p> : <>
-            <p className="notice">{running ? 'Live' : 'Paused / not started'} · {snapshot?.rules.tracksPerRound} songs per round · {snapshot && formatUnits(snapshot.rules.votePrice, 18)} JUKE per vote · cap {snapshot?.rules.maxVotes} votes per member per round.</p>
+            <p className="notice">{running ? 'Live' : 'Paused / not started'} · {snapshot?.rules.tracksPerRound} songs per round · {snapshot && formatJuke(snapshot.rules.votePrice, 18)} JUKE per vote · cap {snapshot?.rules.maxVotes} votes per member per round.</p>
             {!snapshot?.member && <button className="button accent" disabled={busy || !canPay} onClick={() => run(async () => {
               const permit = await authedRequest(`/local/rooms/${roomId}/admission/`, { method: 'POST' })
               await transact('joinRoom', [visibleRoom.onchain_id, permit.expires_at, permit.nonce, permit.signature])

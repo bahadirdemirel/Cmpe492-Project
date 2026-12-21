@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/auth-context.js'
-import { BURN, ESCROW, MINT, ledgerRows } from '../music/ledger.js'
+import { ESCROW, MINT, ledgerRows } from '../music/ledger.js'
 import { readLedger, readSnapshot } from '../web3/jukebox.js'
 
 const short = address => `${address.slice(0, 6)}…${address.slice(-4)}`
-const SYSTEM = { [MINT]: 'New coins (faucet)', [BURN]: 'Burned', [ESCROW]: 'Voting escrow' }
+const SYSTEM = { [MINT]: 'New coins (faucet)', [ESCROW]: 'Voting escrow' }
 
 /** Calls `load` now and every `ms`; keeps the latest result or error. */
 export function usePoll(load, ms) {
@@ -43,7 +43,7 @@ export function useAdminData() {
     if (SYSTEM[address]) return { label: SYSTEM[address], kind: 'system' }
     if (address === ledger?.escrowAddress) return { label: SYSTEM[ESCROW], kind: 'system' }
     if (address === ledger?.local?.address) return { label: 'Room voting escrow', kind: 'system' }
-    if (address === ledger?.local?.treasury) return { label: 'Platform treasury', kind: 'system' }
+    if (address === ledger?.treasury || address === ledger?.local?.treasury) return { label: 'Platform treasury', kind: 'system' }
     const name = stats?.names[address]
     return name ? { label: name, address: short(address), kind: 'user' } : { label: short(address), kind: 'address' }
   }
