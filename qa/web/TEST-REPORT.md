@@ -1,66 +1,77 @@
-# Current web validation — 14 December 2026
+# Historical web validation — 14 December 2026
 
-Branch: `feature/features`. This update extends the direct-wallet model with
-Suno/Drive audio support, consecutive-slot voting, wallet recovery guidance and demo tooling.
+**Archived evidence for `feature/features`, before the three-song model and
+PR #11 revenue distribution.** This report does not describe current main and
+its harness is not a current acceptance runner. The original record identified
+its branch/date without pinning an exact commit.
 
-| Check | Result |
+Use the [documentation index](../../docs/README.md),
+[current requirements summary](../../docs/REQUIREMENTS-STATUS.md) and
+[Wiki Test Report](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Report)
+for main `180b0a4`. Current setup uses the root `npm run demo` launcher.
+
+## Recorded results for the historical baseline
+
+These are the results recorded on 14 December, not tests rerun during the
+current documentation update.
+
+| Check | Recorded result |
 | --- | --- |
-| Backend | 48 tests passed, including guarded Suno metadata, authentication, source indexing and the bounded public Drive audio relay with byte-range support |
-| Contracts | 30 tests passed, including consecutive-slot direct/delegated votes, repeated creator payments, delayed finalization, continuous filler and Suno provenance |
-| Frontend | 20 tests passed; lint clean; production build successful with the existing >500 kB warning |
-| Live local-chain test | All 11 checks passed again on isolated ports 18020/18565, including Suno indexing, listening income, paid/delegated voting, selection/refunds, historical metrics and next-round eligibility of selected songs |
-| Browser | Historical round 1 showed A=5 votes (3 delegated), B=4, C=2, selected A/C and the owner aggregate; delegation controls, authenticated shared-playlist listen/vote controls, guest sign-in and return to the same playlist verified; global audio played with paused=false, readyState=4 and no media error, then stopped; browser error log empty |
+| Backend | 48 tests passed, including Suno metadata, authentication, source indexing and bounded Drive relay/ranges |
+| Contracts | 30 tests passed for the then-current fixed-slot model, consecutive direct/delegated selection, payouts/refunds, delayed finalization and Suno provenance |
+| Frontend | 20 tests passed; lint/build passed with the existing large-bundle advisory |
+| Local-chain integration | 11 checks passed on an isolated test environment, including source indexing, listening income, paid/delegated votes, historical metrics and consecutive-slot eligibility |
+| Browser | The historical round displayed A=5 votes (3 delegated), B=4, C=2 and selected A/C. Shared-playlist return, delegation controls and chart reads were observed. Global audio reached `readyState=4` with no media error; the browser error log was empty. |
 
-The old deposit, server payment-operation and server voting/broadcast models have
-been removed from the current web flow. Migrations remove the previous feature's
-obsolete tables and keep accounts, songs, favorites and playlists. The new metadata
-index is read from contract state. It holds no hosted audio and is not a financial ledger.
+The work removed the earlier server deposit/voting/broadcast model from the web
+flow. The API indexed songs and kept account/favorite/playlist metadata; contract
+receipts were authoritative for money. Tests recorded full losing-vote refunds,
+selected-song uploader income, no repeated payout and concurrent voting/playback.
 
-Contract tests cover both voters receiving full JUKE refunds when their song loses,
-successful vote funds reaching the uploader, a repeated payout call not paying twice,
-and the next voting window running while the previous selected music plays.
+A development-runtime continuity check recorded unchanged epoch, interval,
+balances, nonces, songs, mandates and finalized rounds after a local-only update.
+It sent no user payment and did not establish an upgrade path for public-chain
+contracts. Current immutable deployments require fresh contracts and matching
+API/web/keeper configuration.
 
-The 10-minute default is a constructor deployment parameter; 1-hour behavior is
-tested independently. The isolated smoke uses 30 seconds so refund completion can
-be observed during development. A keeper sends permissionless finalization and
-bounded payout transactions; no backend signing key is stored.
+## Historical rules superseded by current main
 
-Public audio links remain accessible outside the UI. Selected-vote proceeds currently
-pay creators; URL registration retains the earlier 0.01 JUKE burn fee. Global filler
-can be cut at fixed boundaries. These choices and the manual MetaMask acceptance
-steps are documented in [the test guide](../../docs/WEB-TESTING.md).
+| Rule in this report's baseline | Current main `180b0a4` |
+| --- | --- |
+| Fixed 600-second default, optional 3600 seconds; 30-second integration fixture | Exactly three whole songs per global round; summed duration, no interval constructor parameter |
+| Selection by fitting the time budget; filler could be clipped | Three eligible distinct songs, Golden priority then normal ranking/rotation; no clipping to a fixed slot |
+| Consecutive global selections allowed | Immediately preceding global selection excluded |
+| Registration burned 0.01 JUKE; listens/votes cost 0.001 JUKE | Registration 10 to treasury, listen 1 to uploader, global vote 1; no application burns |
+| Constructor accepted the broadcast interval | Constructor accepts the platform treasury address |
+| Member song/owner charts with listen/recency tie-breakers | Personal Vote History; staff song ranking by votes/listens/ID and uploader ranking by JUKE earned |
+| No local admission-signing configuration in that web flow | Local rooms have a dedicated membership signer, separate from user funds and treasury |
 
-The updated contract constructor takes only the interval, defaulting to 600 seconds.
-Songs may receive direct/delegated votes and be selected in consecutive slots,
-including when previous-round finalization is delayed. Migration 0006 adds
-the read-only source URL index. API/web/keeper must use a newly deployed contract together.
-The isolated smoke deploys the updated contract with a 30-second interval.
+The historical delegation tests enforced capped, expiring vote authority,
+owner-paid JUKE, delegate-paid gas and owner refunds without a general token
+allowance. These remain current concepts, but the old tests do not establish
+acceptance of newer batch, room, Golden Vote or payment-model changes.
 
-The active loopback demo at web 15183 / RPC 18555 was updated with Hardhat's
-development-only code replacement. The previous runtime was backed up and matched
-against its compiler output; inheritance, stored fields and struct/enum layouts
-were compared before updating. Epoch, interval, balances, wallet nonces, songs,
-mandates and finalized rounds remained equal afterwards. All three songs accepted
-vote gas estimation in round 9, including A selected in round 8. No user payment
-was sent by this check. Public-chain deployments still require a new deployment.
+## Historical Suno observations
 
-Delegation grants only a capped, expiring right to buy votes from the owner's
-wallet; the delegate pays gas. It grants no ERC20 transfer allowance. Direct
-and delegated votes share the same owner refund identity. Revocation/renewal
-does not reset spent votes within a round. Song/owner charts include delegated
-votes exactly once, with paid-listen and recency tie-breakers; broadcast selection
-still uses descending total votes and the existing first-vote tie-breaker.
+A public short link resolved to a song page/title and displayed a Suno preview.
+Both upload modes detected a 3.20-second public test recording and cleared prior
+validation on mode changes; the console was empty. The integration fixture paired
+Suno provenance with clearly labelled test audio, not the actual user's recording.
+Protected Suno audio was not extracted or rehosted.
 
-MetaMask extension confirmations remain a manual acceptance step. The in-app
-browser has no injected wallet, so browser checks covered rendering, navigation,
-history reads and disabled-action behavior; financial behavior was checked by
-contract tests and real local-chain transactions. No public-network deployment,
-production keeper setup or long-running 24-hour soak test was performed.
+That short recording is **not registrable under the current 15–300-second rule**.
+Use an authorized recording within current limits and the
+[current Suno guide](../../docs/SUNO-IMPORT.md); the old observation is not current
+registration or synchronized-playback acceptance.
 
-Suno import browser checks resolved the user's real short link to its song URL,
-filled the title, rendered Suno's iframe, rejected a Suno page in the audio URL
-field, and detected 3.20 seconds from public test audio in both upload modes.
-Switching modes cleared the prior source and duration. Console errors were empty.
-Suno's real protected audio was not extracted or rehosted. QA registered clearly
-labelled test audio with Suno provenance to check the protocol; the user's actual
-recording still needs its authorized playable audio URL. See [Suno import checks](../../docs/SUNO-IMPORT.md).
+## Limits and current test entry points
+
+MetaMask extension confirmations were not accepted by this report. Browser reads
+and playback were separate from contract/local-chain transactions. No public
+network, production keeper or real 24-hour soak was validated.
+
+`qa/web/start-isolated.ps1` and `qa/web/smoke.mjs` still target the old contract
+constructor and slot APIs. Do not use them as current-main checks. Follow
+[WEB-TESTING](../../docs/WEB-TESTING.md),
+[PAYMENT-TESTS](../../docs/PAYMENT-TESTS.md) and the
+[current test plan](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Plan).

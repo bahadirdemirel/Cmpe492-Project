@@ -4,7 +4,8 @@ React Native + Expo prototype for the same Django API and CommunityJukebox
 registry/token deployment as `frontend/`. It retains the individual playback
 flow; the newer global/local jukebox web features are not mobile screens.
 The login, registration, library, wallet panel, faucet, paid playback, loading/error
-messages, and light/dark color palettes follow the web app. These are native
+messages, and light/dark palettes were built for the earlier individual-play web
+prototype; they do not establish parity with the current web interface. These are native
 views and native audio playback. WalletConnect opens MetaMask Mobile instead of
 using the browser's injected wallet.
 
@@ -26,6 +27,11 @@ SDK 58, matching this project. Wallet callbacks use Expo Go's launch URI in Expo
 Go and `jukebox://` in the Jukebox development build. Internet access is needed
 for WalletConnect's relay even when Django and Hardhat are local. Wallet signing
 and return behavior still need validation on the device used for testing.
+
+Current scope and evidence are in the [documentation index](../docs/README.md)
+and [wiki test report](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Report).
+[VALIDATION.md](VALIDATION.md) preserves historical prototype checks; its local
+build observations are not a newly tested mobile release or a shipped APK.
 
 ## 1. Start the shared backend and chain
 
