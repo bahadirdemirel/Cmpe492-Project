@@ -6,16 +6,9 @@ Local rooms use the existing JUKE token and music registry. Any normal user can 
 
 After the normal first-time dependency setup, run `npm.cmd run demo` from the repository root. The demo deploys both contracts and configures API/web/keeper addresses automatically. It uses accounts 1–5 for demo1–demo5, account 17 for the platform treasury, account 18 for admission signatures and account 19 for keeper gas. Password: `demo.user!1`.
 
-The defaults remain web `http://localhost:5173`, API `http://localhost:8000/api`, RPC `http://127.0.0.1:8545`, chain ID `31337`. The local feature can run beside another demo using:
+The defaults remain web `http://localhost:5173`, API `http://localhost:8000/api`, RPC `http://127.0.0.1:8545`, chain ID `31337`. Optional `DEMO_WEB_URL`, `DEMO_API_URL` and `DEMO_RPC_URL` overrides must be loopback HTTP URLs; use the actual addresses printed by the launcher. See the [demo guide](DEMO-GUIDE.md).
 
-```powershell
-$env:DEMO_WEB_URL='http://localhost:15184'
-$env:DEMO_API_URL='http://localhost:18013/api'
-$env:DEMO_RPC_URL='http://127.0.0.1:18556'
-npm.cmd run demo
-```
-
-All three overrides must be loopback HTTP URLs. The same browser origin's code/link is accepted by the join form. Use the matching RPC in MetaMask; two local chains can share chain ID and deployment addresses. After restarting a chain, clear its old MetaMask activity/nonce data. Each demo start resets its separate demo database and in-memory chain.
+The same browser origin's code/link is accepted by the join form. Use the matching RPC in MetaMask; two local chains can share chain ID and deployment addresses. After restarting a chain, clear its old MetaMask activity/nonce data. Each demo start resets its separate demo database and in-memory chain.
 
 ## Owner workflow
 

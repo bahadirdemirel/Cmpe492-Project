@@ -1,6 +1,8 @@
 # Jukebox mobile
 
-React Native + Expo client for the same Django API and JukeCoin contract as `frontend/`.
+React Native + Expo prototype for the same Django API and CommunityJukebox
+registry/token deployment as `frontend/`. It retains the individual playback
+flow; the newer global/local jukebox web features are not mobile screens.
 The login, registration, library, wallet panel, faucet, paid playback, loading/error
 messages, and light/dark color palettes follow the web app. These are native
 views and native audio playback. WalletConnect opens MetaMask Mobile instead of
@@ -14,7 +16,9 @@ using the browser's injected wallet.
 - MetaMask Mobile on the device used for wallet testing.
 - A public WalletConnect project ID from [Reown Dashboard](https://dashboard.reown.com/).
   Account creation is done by you; no private wallet key belongs in the app's environment.
-- The existing backend, imported music and deployed JukeCoin contract.
+- The existing backend and deployed CommunityJukebox contract, with recordings
+  registered and indexed on that deployment. Importing a local audio file alone
+  does not register its uploader on-chain or make it eligible for payment.
 
 Two launch modes are available. `npm.cmd start` (or `npm.cmd run start:go`) targets
 Expo Go; `npm.cmd run start:dev` targets the installed Jukebox development build. Expo Go must support
@@ -32,11 +36,13 @@ cd contracts
 npm.cmd run node -- --hostname 0.0.0.0
 ```
 
-After the node is ready, deploy the token in another terminal:
+After the node is ready, deploy the registry/token in another terminal. The local
+parameter example selects public Hardhat account 17 as the platform treasury;
+choose the intended treasury explicitly for another deployment.
 
 ```powershell
 cd contracts
-npm.cmd run deploy:jukecoin:local
+npm.cmd run deploy:jukecoin:local -- --parameters ignition/parameters.local.example.json
 ```
 
 In `backend/.env`, add the API host used by your device to `DJANGO_ALLOWED_HOSTS`:
@@ -52,11 +58,16 @@ testing. Native requests do not require adding a CORS origin. Keep the backend's
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe manage.py migrate
-# If the library is empty:
+# Optional legacy local-file import (not on-chain registration):
 .\.venv\Scripts\python.exe manage.py make_demo_tracks
 .\.venv\Scripts\python.exe manage.py sync_music
 .\.venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
 ```
+
+For paid playback, first register the recording on the current registry using
+the web upload flow and let the API index it. The API refuses reservations for
+unregistered recordings or entries from a previous deployment. The playback
+client uses the reservation's registry song ID, which can differ from its database ID.
 
 Expose these development servers only on a trusted local network. Hardhat's
 printed test keys are public and must never hold real assets.
@@ -176,7 +187,8 @@ account and Apple signing configuration. `eas.json` includes `development`,
 3. Add/select Hardhat Local in MetaMask Mobile: chain ID `31337`, symbol `ETH`,
    RPC URL matching the device-accessible address above.
 4. Import a funded test account from the Hardhat node output into MetaMask Mobile.
-5. Return to Jukebox, claim **1,000 JUKE**, then approve a **0.001 JUKE** song payment.
+5. Return to Jukebox, claim **1,000 JUKE** if eligible, then approve a **1 JUKE**
+   payment for a registered song. That JUKE goes directly to its registered uploader.
 6. The app waits for mining, asks Django to verify the receipt, and opens its signed
    stream in a native player with progress and Stop. There are no seek/replay controls.
 
@@ -186,9 +198,12 @@ The login token is held in native secure storage. A broadcast payment hash is
 saved separately per app user so mining/verification failures or an app restart
 can offer **Retry verification** without broadcasting another payment.
 
-The payment model is unchanged: each claim/play is an on-chain transaction and
+Each claim/play is an on-chain transaction and
 needs the selected network's native currency for gas. Hardhat ETH and faucet
-JUKE are test assets. Restarting Hardhat clears its chain; redeploy the token and
+JUKE are test assets. Individual playback costs 1 JUKE, registration costs
+10 JUKE paid to the platform, and no application fee burns JUKE. See the shared
+[payment guide](../docs/PAYMENT-TESTS.md) for all web fees and acceptance checks.
+Restarting Hardhat clears its chain; redeploy the registry/token and
 clear stale wallet activity/nonce data if necessary.
 
 The existing backend permits repeated downloads of a valid signed stream URL

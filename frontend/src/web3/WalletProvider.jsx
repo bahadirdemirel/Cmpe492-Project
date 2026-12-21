@@ -2,12 +2,12 @@ import { BrowserProvider, Contract, JsonRpcProvider, toQuantity } from 'ethers'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CHAIN_ID, CHAIN_NAME, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS, PAYMENT_FEES } from './config.js'
 import { WalletContext } from './wallet-context.js'
-import { assertWalletDeployment } from './wallet-network.js'
+import { assertWalletDeployment, requiresCurrentFees } from './wallet-network.js'
 import { LOCAL_ABI, TOKEN_LOCAL_ABI, localEvents } from './local-jukebox.js'
 
 const ethereum = typeof window === 'undefined' ? undefined : window.ethereum
 const referenceProvider = new JsonRpcProvider(CHAIN_RPC_URL, undefined, { cacheTimeout: -1 })
-const deployment = { chainId: CHAIN_ID, address: JUKECOIN_ADDRESS, abi: JUKECOIN_ABI, rpcUrl: CHAIN_RPC_URL, fees: PAYMENT_FEES }
+const deployment = { chainId: CHAIN_ID, address: JUKECOIN_ADDRESS, abi: JUKECOIN_ABI, rpcUrl: CHAIN_RPC_URL }
 
 export function WalletProvider({ children }) {
   const [account, setAccount] = useState(null)
@@ -83,7 +83,7 @@ export function WalletProvider({ children }) {
   }, [])
   const send = useCallback(async (method, args = [], submitted) => {
     const provider = new BrowserProvider(ethereum)
-    await assertWalletDeployment(provider, referenceProvider, deployment)
+    await assertWalletDeployment(provider, referenceProvider, requiresCurrentFees(method) ? { ...deployment, fees: PAYMENT_FEES } : deployment)
     const signer = await provider.getSigner()
     if ((await signer.getAddress()).toLowerCase() !== account?.toLowerCase()) throw new Error('The selected wallet changed. Retry the action.')
     const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, signer)
@@ -102,7 +102,7 @@ export function WalletProvider({ children }) {
   const sendLocal = useCallback(async (config, method, args = [], submitted) => {
     if (!localEvents[method] && !['advance', 'processPayouts'].includes(method)) throw new Error('Unknown local jukebox action.')
     const provider = new BrowserProvider(ethereum)
-    await assertWalletDeployment(provider, referenceProvider, deployment)
+    await assertWalletDeployment(provider, referenceProvider, requiresCurrentFees(method, true) ? { ...deployment, fees: PAYMENT_FEES } : deployment)
     if (config.chain_id !== CHAIN_ID) throw new Error('The local room is on another chain.')
     const reference = new Contract(config.contract_address, LOCAL_ABI, referenceProvider)
     const signer = await provider.getSigner()

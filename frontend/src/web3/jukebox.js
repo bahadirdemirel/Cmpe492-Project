@@ -1,6 +1,5 @@
 import { Contract, JsonRpcProvider, toBeHex, zeroPadValue } from 'ethers'
-import { CHAIN_ID, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS, PAYMENT_FEES } from './config.js'
-import { assertCurrentFees } from './wallet-network.js'
+import { CHAIN_ID, CHAIN_RPC_URL, JUKECOIN_ABI, JUKECOIN_ADDRESS } from './config.js'
 import { createLedgerReader } from './ledger.js'
 
 const provider = new JsonRpcProvider(CHAIN_RPC_URL, undefined, { cacheTimeout: -1 })
@@ -98,7 +97,6 @@ export async function readSnapshot(account, representedOwner) {
   const network = await provider.getNetwork()
   if (network.chainId !== BigInt(CHAIN_ID)) throw new Error('The RPC is connected to another network.')
   const contract = new Contract(JUKECOIN_ADDRESS, JUKECOIN_ABI, provider)
-  await assertCurrentFees(contract, PAYMENT_FEES)
   const options = { blockTag: block.number }
   const [epochValue, count, broadcast, finalizedValue, payoutValue, status, line, finalizable] = await Promise.all([
     contract.epoch(options), contract.songCount(options), contract.getBroadcast(options),

@@ -29,7 +29,7 @@ this is an interface-level paid listening flow, not DRM or private external host
 
 **Detailed Turkish setup, scenarios and acceptance checks:** [docs/WEB-TESTING.md](docs/WEB-TESTING.md).
 
-**Current whole-JUKE payment and zero-burn acceptance checks:** [docs/PAYMENT-TESTS.md](docs/PAYMENT-TESTS.md). Its prices supersede monetary examples in older guides.
+**Whole-JUKE payment, revenue distribution and zero-burn acceptance checks:** [docs/PAYMENT-TESTS.md](docs/PAYMENT-TESTS.md).
 
 **Suno import setup and acceptance checks:** [docs/SUNO-IMPORT.md](docs/SUNO-IMPORT.md).
 Suno embeds provide a preview; global playback requires a public audio-file URL
@@ -93,9 +93,9 @@ Logs are in `demo/.runtime/`. Stop everything with Ctrl+C.
 > funds to these addresses, and never use them on a public network. No private
 > keys are stored in this repository.
 
-The older five-user demo ([docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md),
-`qa/demo/`, `qa/web/`) was written for the previous fixed-length time slots
-(`windowSeconds`). It has not been updated to the 3-song rounds yet.
+The current five-user walkthrough is [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md).
+The older `qa/demo/` and `qa/web/` harnesses target the previous fixed-length
+time slots (`windowSeconds`); use `npm run demo` for the current 3-song rounds.
 
 ## Admin panel
 
@@ -251,7 +251,8 @@ themselves just because a deadline passes.
   refunds; voting reopens as they catch up. Anyone can call them; the local
   keeper does it every second.
 
-**This contract requires a new deployment.** The constructor takes no arguments.
+**This contract requires a new deployment.** The constructor takes the platform
+treasury address; use the deployment parameter file described in [Setup](#setup).
 Update API/web/keeper addresses together. Old token balances, registrations,
 delegations and round history remain on the old contract; they are not migrated.
 

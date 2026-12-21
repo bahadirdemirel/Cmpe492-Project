@@ -1,99 +1,144 @@
-# Tam sayı JUKE ücretleri: manuel kabul testi
+# JUKE ödeme ve gelir dağılımı kabul rehberi
 
-Bu rehber `feature/juke-revenue-distribution` branch'indeki yeni ödeme modelini test eder. Eski kılavuzlardaki ondalık ücretlerin yerine aşağıdaki tutarlar geçerlidir. MetaMask satın alımları kullanıcı tarafından tamamlanana kadar bu senaryolar manuel olarak geçmiş sayılmaz.
+Bu rehber, cüzdandan yapılan ödemelerin doğru alıcıya ulaştığını, iadelerin tam
+olduğunu ve uygulama ücretlerinin JUKE yakmadığını kontrol etmek içindir.
+Kurulum için [README](../README.md), beş hesaplı yerel ortam için
+[Demo rehberi](DEMO-GUIDE.md) kullanılır.
 
 ## Ücretler ve alıcılar
 
-| İşlem | JUKE | Alıcı |
-| --- | ---: | --- |
-| URL/Suno şarkı kaydı | 10 | Platform cüzdanı |
-| Bireysel dinleme | 1 | Şarkının kayıtlı yükleyicisi |
-| Global normal oy | Her oy 1 | Seçilen şarkının yükleyicisi; seçilmeyen için tam iade |
-| Local normal oy | Oda sahibinin seçtiği tam sayı | Aynı yükleyici/iade kuralı |
-| Local oda oluşturma | 100 | Platform cüzdanı |
-| Golden Vote | 10 | Hemen 1 yükleyiciye, 9 platforma |
-
-Local fiyat 0 ise oylama ücretsizdir. Local ücretler formda ve sözleşmede tam sayı olarak doğrulanır. Ücretler, Golden payları ve iadeler JUKE yakmaz; gas ayrı olarak native ETH ile ödenir. ERC-20'nin teknik hassasiyeti 18 ondalık kalır; uygulamanın ücret/pay hesapları tam JUKE kullanır.
-
-## Bu çalışma için hazır ortam
-
-- Web: `http://localhost:15184`
-- API: `http://localhost:18013/api`
-- MetaMask RPC: **`http://127.0.0.1:18556`**, chain ID **31337**, gas birimi ETH.
-- Global/JUKE sözleşmesi: `0x5FbDB2315678afecb367f032d93F642f64180aa3`.
-- Local sözleşmesi: `0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512`.
-- Platform: Hardhat test hesabı 17, `0xbda5747bfd65f08deb54cb465eb87d40e51b197e`.
-- Üyeler: `demo1`–`demo5`, ortak şifre **`demo.user!1`**. Admin: **`admin` / `admin`**.
-- On hazır şarkı, beş fonlanmış cüzdan, duraklatılmış botlar ve çalışan keeper.
-
-| Üye | MetaMask adresi | Yüklediği hazır şarkılar |
+| İşlem | Ödeyen cüzdan | Alıcı |
 | --- | --- | --- |
-| demo1 | `0x70997970C51812dc3A010C7d01b50e0d17dc79C8` | JukeBoxDemo1 ve 6 |
-| demo2 | `0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC` | JukeBoxDemo2 ve 7 |
-| demo3 | `0x90F79bf6EB2c4f870365E785982E1f101E93b906` | JukeBoxDemo3 ve 8 |
-| demo4 | `0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65` | JukeBoxDemo4 ve 9 |
-| demo5 | `0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc` | JukeBoxDemo5 ve 10 |
+| Şarkı kaydı | 10 JUKE | Platform treasury cüzdanı |
+| Bireysel dinleme | 1 JUKE | Şarkının zincirde kayıtlı yükleyicisi |
+| Global normal oy | Oy başına 1 JUKE | Önce escrow; seçilirse yükleyici, seçilmezse ödeyene tam iade |
+| Local oda açma | Bir kez 100 JUKE | Platform treasury cüzdanı |
+| Local oy | Sahibin belirlediği tam sayı JUKE; 0 ücretsiz | Önce escrow; seçilirse yükleyici, seçilmezse ödeyene tam iade |
+| Golden Vote | 10 JUKE | Hemen 1 JUKE yükleyiciye, 9 JUKE platforma |
 
-Her üye 1000 JUKE alıp iki kayıt için 20 JUKE öder. Açılışın ikinci turu için beş örnek oy vardır; bunların settlement'ı tamamlandığında bakiyeler sırasıyla 979, 981, 980, 981, 979 olur. Platformda kayıt ücretlerinden 100 JUKE vardır. Toplam arz 5000'dir. Sonraki manuel işlemlerle bakiyeler değişeceği için her testte işlemden hemen önceki tutarı kaydet.
+Global ve local canlı yayını dinlemek ücretsizdir. ERC-20 hassasiyeti 18 ondalık
+basamak olarak kalır; uygulama ücretleri ve payları tam JUKE'dir. Native gas
+JUKE'den ayrı hesaplanır. Approval yalnızca harcama iznidir, ücret değildir.
 
-Bu adresleri Chrome/Edge ve MetaMask ile kullan. Sohbet içindeki tarayıcıda MetaMask uzantısı yoktur. Aynı Chrome profilinin normal sekmeleri bağımsız oturum/cüzdan değildir: seri testte uygulama girişini ve MetaMask seçimini birlikte değiştir; paralel testte ayrı profiller kullan. Admin'i ayrı profilde izlemek uygundur.
+## Ön koşullar ve ölçüm
 
-Zincir yeniden kurulduğu için eski yerel nonce hatası görülebilir. `nonce too high` durumunda yalnızca bu test ağı/test hesabı seçiliyken MetaMask Settings > Developer tools > Delete activity and nonce data kullanılabilir; eski uzantılarda Advanced altında Clear activity and nonce data olarak geçer. Yeni anahtar/seed oluşturmak gerekmez.
+1. Güncel kontratları bir platform cüzdanı belirterek dağıt. Eski dağıtımların
+   ücretleri değişmez; yeni model için yeni dağıtım gerekir. API ve web aynı
+   zinciri, global/local adresleri ve deployment epoch'unu kullanmalıdır.
+2. Demonun başlangıç çıktısından geçerli web/API/RPC adreslerini al. MetaMask'ta
+   bu RPC'yi seç; yalnızca chain ID'nin eşleşmesi yeterli değildir.
+3. İki ayrı kullanıcı/cüzdan belirle: **A ödeyen**, **B yükleyici**. **T** platform
+   treasury cüzdanıdır. Yerel demoda demo1–demo5 kullanılabilir; hangi hesabın
+   hangi cüzdana bağlı olduğunu başlangıç çıktısından doğrula.
+4. Manuel denemelerde botları duraklat. Otomatik ikinci tur senaryosunun da
+   tamamlanmasını bekle; temiz bir hedef tur seç. Golden Vote o tur için boş
+   olmalı. Global turda üç şarkı çalar; oylama tur bitmeden 15 saniye önce kapanır.
+5. Her senaryodan önce A/B/T bakiyeleri, global ve local escrow bakiyeleri,
+   `totalSupply`, tur (local için session da) ve seçilen şarkıları kaydet.
+   Senaryo boyunca faucet veya ilgisiz transfer çalıştırma.
+6. İşlem hash'lerini, alıcı adreslerini ve sonuçları **Transactions And Income**,
+   **Vote History**, admin paneli ve gerekirse RPC kayıtlarıyla karşılaştır.
+   Bakiye farklarını diğer eşzamanlı işlemlerden ayır; yalnızca ekrandaki toplamı
+   okumak yeterli değildir.
 
-## P01 — Golden Vote: 10 = 1 + 9
+## P01 — Golden Vote dağılımı ve öncelik
 
-1. demo1 ile gir ve kendi cüzdanını bağla. Bakiye sayı olarak görünmeli. Yeni bir oy penceresinin başında başla; son 15 saniyede oylama kapanır.
-2. Yükleyicisi başka biri olan uygun bir şarkı seç. Örneğin JukeBoxDemo2 uygun olduğunda yükleyicisi demo2'dir. O anki üçlüdeyse başka uygun bir şarkı seç. Seçilen şarkıya G, hedef tura N diyelim.
-3. **★ Golden Vote** seç ve MetaMask'ta onayla. demo1'in JUKE'si 10 azalmalı. G yükleyicisine hemen 1, platforma hemen 9 gitmeli. Normal oy sayısı artmamalı.
-4. Aynı hedef turun Golden düğmeleri **Golden Vote Used** olmalı. Next Round'da G ilk sırada görünmeli.
-5. Hesap menüsü > **Vote History**: tek Golden kaydı, 10 JUKE harcama ve 1/9 açıklaması. **Transactions And Income**: iki gerçek hareketin toplamı 10; bunlar iki ayrı Golden satın alımı sayılmamalı.
-6. Admin'de **Platform Income** önceki tutardan 9 fazla olmalı. İlk Golden ise ve başka platform ücreti ödenmediyse 100 → 109. **JUKE In Circulation** yeni faucet claim'i yapılmadıysa 5000 kalmalı.
-7. N turu başlayınca G ilk çalmalı. Yayına geç katılan kişi mevcut saniyeye bağlanır.
+1. A ile, içinde bulunulan turda çalmayan ve B'ye ait uygun bir şarkı seç.
+2. Golden Vote satın al ve cüzdanda 10 JUKE'lik işlemi onayla.
+3. İşlem kesinleşince A **−10**, B **+1**, T **+9 JUKE** olmalı. Global escrow ve
+   `totalSupply` değişmemeli. İşlem geçmişi aynı transferleri ikinci kez ücret
+   olarak saymamalı; admin platform geliri 9 artmalı.
+4. Şarkı altın görünmeli ve sonraki turun ilk sırasında yer almalı. Normal oy
+   sayısı Golden Vote nedeniyle artmamalı. Aynı hedef tura ikinci Golden Vote
+   gönderilememeli.
+5. Tur başladığında seçilen şarkının ilk çaldığını doğrula. Bu şarkıya ayrıca
+   normal oy verilmişse, yalnızca o normal oyların geliri sonuçlandırmada ödenir;
+   Golden Vote'un 1/9 payları yeniden dağıtılmaz.
 
-## P02 — Tek Golden ve bir tur bekleme
+Ek deneme: A kendi şarkısını seçerse net cüzdan değişimi **−9 JUKE**, T **+9**
+olur. Bu denemeyi ayrı ve uygun bir turda yap.
 
-1. P01'in hedef penceresi bitmeden demo2'ye ve onun cüzdanına geç. İkinci Golden kapalı olmalı; ikinci ödeme isteği çıkmamalı. Tur değiştiyse yeni turdaki boş Golden alanı farklı bir durumdur.
-2. demo1, N turu çalarken N+1 için Golden alamamalı. Açıklama N+2'den itibaren kullanılabileceğini söylemeli.
-3. N+1 çalarken N+2 oylaması açıldığında demo1 için uygun şarkıda Golden tekrar kullanılabilir olmalı. Şarkı uygunluğu, son 15 saniye ve turun Golden alanının boş olması ayrıca kontrol edilir.
-4. Kendi şarkısına Golden verilirse cüzdandan brüt 10 çıkar, 1 kendisine gelir: net maliyet 9; platform +9. Diğer cüzdanın şarkısıyla P01 testi tam 10 çıkışı daha açık gösterir.
+## P02 — Golden Vote bekleme kuralı ve iptal
+
+1. A'nın hedef N için Golden Vote'u kesinleştikten sonra N+1 hedefinde A ile
+   tekrar dene. İşlem engellenmeli ve JUKE kesilmemeli.
+2. Başka uygun bir cüzdan N+1 için kullanabilmeli; A, N+2 için yeniden uygun olur.
+3. Ayrı bir uygun turda cüzdan onayını reddet. Golden alanı alınmamalı, bakiye
+   değişmemeli ve başarılı ödeme geçmişi oluşmamalı. Zincire gönderilmiş hash
+   varsa ikinci kez ödemek yerine mevcut işlemi kontrol et.
 
 ## P03 — Kayıt ve bireysel dinleme
 
-1. demo3 ile Upload bölümünde örneğin `http://localhost:18013/api/demo-songs/JukeBoxDemo2.wav` kullan. Audio URL kontrolünü tamamla, farklı bir başlıkla kaydet. Yerel demo HTTP ses bağlantılarını kabul eder.
-2. Kayıt sonrası demo3 -10, platform +10; arz değişmez. Your Musics'te yeni kayıt demo3'e ait görünür. Suno modu da aynı 10 JUKE kayıt ücretini kullanır.
-3. demo4 yeni kaydı bireysel dinlesin: demo4 -1, demo3 +1; platforma dinleme payı gitmez, arz değişmez. Ses ödeme onayından sonra başlar.
-4. Kendi kaydını dinlemek net JUKE değişimi oluşturmaz; gas harcanır.
+1. B ile Upload aç. Herkese açık, 15–300 saniyelik bir ses URL'sini kontrol et;
+   başlık ve sanatçıyı doldur. Suno kullanılıyorsa globalde çalabilecek gerçek
+   ses URL'sini de sağla. Drive için [ses rehberine](DRIVE-AUDIO.md) bak.
+2. Kayıt işlemini onayla. B **−10**, T **+10 JUKE** olmalı; şarkı Library ve
+   Profile'da görünmeli. `SongRegistrationPaid` olayı aynı ücreti açıklamalı.
+3. A bu şarkıyı bireysel dinlesin. A **−1**, B **+1 JUKE** olmalı; T ve toplam arz
+   değişmemeli. Doğrulama tamamlanınca ses açılmalı.
+4. B kendi şarkısını dinlesin: net JUKE değişimi sıfırdır; native gas yine vardır.
+5. Kayıt/dinleme onayını reddetmeyi dene. Ödeme ve başarı kaydı oluşmamalı.
 
-## P04 — Normal oy, Golden önceliği ve iade
+## P04 — Beş cüzdanla normal oy, ödeme ve iade
 
-Golden'ı boş olan, demo1'in bekleme süresinin bittiği yeni bir pencerede dört farklı uygun şarkı G/A/B/C seç. Başka oy bulunmasın. Tüm işlemler aynı hedef turda bitmeli; turlar kısa olduğundan profilleri önceden hazırlayın.
+1. Aynı hedef turda çalmaya uygun dört farklı şarkı seç: S1, S2, S3, S4. Bu
+   turda Golden Vote kullanılmasın. demo1–demo4 sırasıyla **10, 7, 5, 3 oy** versin;
+   demo5 sonuçları izlesin. Maliyeti sırasıyla **10, 7, 5, 3 JUKE** olmalı.
+2. Oylar escrow'a girerken yükleyiciye veya platforma gelir yazılmamalı.
+3. Tur sonuçlanıp keeper ödeme/iade işlerini bitirince S1/S2/S3 çalmalı.
+   Yükleyicilerine sırasıyla **10, 7, 5 JUKE** aktarılmalı; S4 için demo4'e
+   **3 JUKE tam iade** gelmeli. Platform bu normal oylardan pay almaz.
+4. Ödeyen kişi aynı zamanda bir şarkının yükleyicisiyse gelen geliri bakiye
+   hesabına ayrıca kat. Delegasyon denemesinde JUKE ve iade yetki veren cüzdana,
+   gas işlemi gönderen temsilciye aittir.
+5. Sonuçlandırma tekrar çalıştırılınca ödeme/iade tekrarlanmamalı. Turun escrow
+   yükümlülükleri kapanmalı. Tüm cüzdanlar ve escrow arasındaki transferler
+   toplandığında JUKE korunmalı; `totalSupply` başlangıçla aynı kalmalı.
 
-| Üye | İşlem | JUKE |
-| --- | --- | ---: |
-| demo1 | G'ye Golden | 10 |
-| demo2 | A'ya 10 normal oy | 10 |
-| demo3 | B'ye 7 normal oy | 7 |
-| demo4 | C'ye 3 normal oy | 3 |
-| demo5 | G'ye 2 normal oy | 2 |
+## P05 — Local oda ücreti ve tam sayı oy fiyatı
 
-Beklenen liste **G → A → B**. demo4'ün 3 JUKE'si iade olur. G yükleyicisi Golden anında 1, normal settlement'ta ayrıca 2 alır; A yükleyicisi 10, B yükleyicisi 7 alır. Platform yalnızca Golden'dan 9 alır. Golden normal oy toplamına eklenmez. Tekrar settlement ikinci ödeme/iade oluşturmamalı; arz değişmez.
+1. A yeni oda oluştursun. Approval gerekiyorsa önce onu, sonra oda işlemini
+   onayla. Oluşturma A **−100**, T **+100 JUKE** olmalı; arz değişmemeli.
+2. Odayı duraklatıp tekrar başlat: yeniden oluşturma ücreti alınmamalı.
+3. Oy fiyatını **2 JUKE**, turu üç şarkı, tekrarları kapalı yap. En az 10 farklı
+   şarkı ekle; dört uygun adayla 10/7/5/3 oy senaryosunu tekrarla. Kesintiler
+   **20/14/10/6 JUKE**, seçilmeyen adayın iadesi **6 JUKE** olmalı.
+4. Bekleyen oylar varken odayı duraklat: sonuçlanmamış oyların iadeleri ödendikleri
+   fiyat üzerinden yapılmalı. Sonraki session için fiyatı **5 JUKE** yapıp
+   başlat; yeni oylar yeni fiyatı kullanmalı.
+5. **1.5 JUKE** fiyatını dene: form ve kontrat reddetmeli. **0 JUKE** fiyatında
+   oy sayısı/limitler çalışmalı ve JUKE bakiyeleri değişmemeli; işlemin native
+   gas maliyeti olabilir.
 
-## P05 — Local ücret ve tam sayı fiyat
+Üyelik, playlist sırası ve erişim testleri için
+[birleşik özellik senaryolarını](COMBINED-FEATURE-TESTS.md) kullan.
 
-1. demo1, Local Jukebox'ta oda oluştursun. Ücret **100 JUKE** görünmeli. Gerekirse önce tam 100 JUKE allowance onayı, sonra gerçek create işlemi gelir. Approval para transferi değildir.
-2. Gerçek create sonrası demo1 -100, platform +100. Yenileme/creation recovery ikinci kez ücret almamalı. Odayı başlatma veya yeniden başlatma da açılış ücretini tekrar almaz.
-3. Kural fiyatını **2 JUKE**, üç şarkı/tur ve cap 100 yap. En az altı farklı şarkı seç; dört adayla karşılaştırma için on şarkıyı ekle.
-4. demo2 davetle katılıp cüzdan üyeliğini etkinleştirsin. Katılım JUKE ücreti yoktur; gas ayrıdır.
-5. demo2 uygun bir şarkıya 3 oy versin: toplam 6 JUKE. Şarkı seçilirse yükleyiciye 6; seçilmezse demo2'ye 6 iade.
-6. Yeni bekleyen oylar varken oda sahibi pause yapıp fiyatı 5 olarak değiştirsin. Eski session'ın iptal edilen oyları **eski fiyatından** iade edilmeli; yeni fiyatla yeniden hesaplanmamalı.
-7. Fiyat **1.5** girildiğinde kayıt/ödeme isteğinden önce form hata vermeli. Doğrudan sözleşme de kesirli fiyatı reddeder. Fiyat **0** ücretsiz oyu korur.
+## P06 — Eski dağıtımda yalnızca ödeme engeli
 
-## Doğrulama durumu
+Bu kontrolü ayrı bir geliştirme ortamında, aynı API/arayüzün desteklediği önceki
+ücret modeline sahip bir dağıtımla yap. Yeni demoyu eski adreslerle karıştırma.
 
-21 Aralık 2026'da backend **94**, frontend **61**, sözleşme **65** test geçti: web/backend/sözleşme toplamı **220**. Mobil prototipin mevcut istemci testleri de **19/19** geçti; bu yeni mobil arayüz kabulü değildir. Backend makbuz testleri daha güçlü kimlik eşlemeleriyle ayrıca tekrar geçti. Frontend lint/build ve migration kontrolü başarılıdır; mevcut büyük bundle uyarısı sürer.
+1. Ücretsiz global yayını, bakiye okumayı ve admin panelini aç: yalnızca ücret
+   modelinin eski olması bunları kapatmamalı.
+2. Ücretli kayıt/dinleme/oy işlemini dene: cüzdana ödeme gönderilmeden güncel
+   kontratların dağıtılması gerektiği açıklanmalı.
+3. RPC kayıtlarında fiyat sabitleri her yayın yenilemesinde okunmamalı. İlk
+   ödeme öncesi kontrolün sonucu aynı RPC/kontrat/epoch için tekrar kullanılmalı.
+   Geçici RPC hatası sonraki denemede yeniden kontrol edilebilmeli.
+4. Güncel dağıtıma geçip yapılandırmayı yenile: yeni dağıtım yeniden kontrol
+   edilmeli ve uygun ödeme yapılabilmeli. Yanlış chain/RPC/epoch koruması sürer.
 
-Windows Hardhat yerel modülü bu bilgisayarın Application Control politikası tarafından engellendiği için sözleşme testleri ve demo zinciri mevcut Ubuntu ortamında aynı kilit dosyasıyla çalıştırıldı. Windows güvenlik ayarı değiştirilmedi. Demo API/web/keeper Windows'ta çalışır. Bu çalışma için başlatma/durdurma bilgisi Git dışındaki `demo/.runtime/services.json` ve `qa/web/runtime/revenue-linux/` altında tutulur.
+## Otomatik kontroller ve sonuç kaydı
 
-Canlı başlangıç kontrolü: beş üye/admin girişi, library/local config/admin API, ses range yanıtı, gerçek eventlerden on adet kayıt ücreti, platform bakiyesi 100, arz 5000, sıfır yakım transferi ve bütün bakiye/escrow toplamlarının arza eşitliği doğrulandı. Arayüzde 1 JUKE dinleme/oy, 10 JUKE kayıt, 100 JUKE oda ve Platform Income 100 görüldü. Golden Vote kullanıcı kabulü için satın alınmadı.
+Bağımlılıklar kurulduktan sonra ilgili klasörlerde:
 
-Her manuel testte hesap, şarkı, hedef tur/session, işlem hash'i, önce/sonra tutar ve gözlenen sonucu kaydet. Ücret, iade ve gas tutarlarını ayrı değerlendir. Yukarıdaki testler beklentidir; manuel MetaMask onayları ve ses sonuçları kullanıcı tarafından doğrulanacaktır.
+- `contracts/`: `npm test`
+- `backend/`: sanal ortamda `python manage.py test` ve
+  `python manage.py makemigrations --check --dry-run`
+- `frontend/`: `npm run lint`, `npm test`, `npm run build`
+- Mobile akışı deneniyorsa [mobile kontrolleri](../mobile/README.md#checks).
+
+Her manuel kontrol için commit, chain ID, kontrat/epoch, hesap rolleri, hedef
+tur/session, önce/sonra bakiyeleri, işlem hash'leri ve beklenen/gerçek sonucu
+kaydet. Otomatik testlerin geçmesi MetaMask onayı ve gerçek ses oynatımının
+manuel kabulü yerine geçmez.
