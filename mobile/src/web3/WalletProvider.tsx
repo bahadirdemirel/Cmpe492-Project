@@ -17,7 +17,7 @@ const appKit = PROJECT_ID ? createAppKit({
   adapters: [new EthersAdapter()],
   storage: walletStorage,
   metadata: {
-    name: 'Jukebox',
+    name: 'RadioJuke',
     description: 'Claim JukeCoin and pay 1 JUKE to play a song.',
     url: 'https://github.com/bahadirdemirel/Cmpe492-Project',
     icons: [],

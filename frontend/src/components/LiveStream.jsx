@@ -40,7 +40,7 @@ function VoteButton({ vote }) {
  * `open` and `secondsLeft` come from the page, which also keeps voting closed once the next round is fixed.
  */
 export function LiveStream({ snapshot, open, secondsLeft, songOf, titleOf, librarySongs, voteAction, favoriteFor, stepper, keeper, nameOf = short, goldenAction = () => undefined, onOpenLibrary = null }) {
-  if (!snapshot) return <section className="card empty-card" role="status">Reading the jukebox…</section>
+  if (!snapshot) return <section className="card empty-card" role="status">Loading RadioJuke…</section>
   const voting = snapshot.voting
   if (!voting) return <section className="card empty-card">
     <h1>The Broadcast Has Not Started Yet</h1>

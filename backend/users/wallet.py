@@ -50,7 +50,7 @@ class WalletChallengeView(APIView):
         now = timezone.now()
         user = request.user if intent == 'link' else None
         # Include the intended account in the signed message to prevent login/link substitution.
-        message = (f'Jukebox wallet authentication\nDomain: {settings.WALLET_LOGIN_DOMAIN}\n'
+        message = (f'RadioJuke wallet authentication\nDomain: {settings.WALLET_LOGIN_DOMAIN}\n'
                    f'Address: {address}\nChain ID: {settings.CHAIN_ID}\n'
                    f'Action: {intent}\nAccount: {user.pk if user else "wallet login"}\n'
                    f'Nonce: {secrets.token_hex(24)}\nIssued at: {now.isoformat()}\n'

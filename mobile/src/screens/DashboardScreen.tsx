@@ -105,7 +105,7 @@ export function DashboardScreen() {
 
   return <View style={styles.fill}>
     <View style={styles.topbar}>
-      <Body style={styles.brand}>Jukebox</Body>
+      <Body style={styles.brand}>RadioJuke</Body>
       <View style={styles.topbarUser}>
         <Body style={styles.muted}>Signed in as <Body style={styles.trackTitle}>{user!.username}</Body></Body>
         <Button onPress={() => { void logout().catch(() => {}); }}>Log out</Button>

@@ -34,7 +34,7 @@ function DemoUsersSwitch({ state, busy, toggle, error }) {
 }
 
 function LiveRound({ snapshot, now, titleOf }) {
-  if (!snapshot) return <p className="card-help" role="status">Reading the jukebox…</p>
+  if (!snapshot) return <p className="card-help" role="status">Loading RadioJuke…</p>
   const { current, voting } = snapshot
   if (!current || !voting) return <p className="empty-note">The broadcast has not started yet.</p>
   const rounds = [snapshot.rounds.earlier, snapshot.rounds.previous, snapshot.rounds.current]

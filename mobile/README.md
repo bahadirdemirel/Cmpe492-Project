@@ -175,7 +175,7 @@ Alternatively, place an ARM64 development APK at
 `builds/jukebox-android-arm64-development.apk`. Metro serves that generated file
 at `http://<PC-LAN-IP>:8081/jukebox-development.apk`, allowing installation from
 the phone's browser over Wi-Fi. The route serves only that file. The emulator's
-x86_64 build is not suitable for ARM64 phones. Open **Jukebox**, then select Metro's running development server or
+x86_64 build is not suitable for ARM64 phones. Open **RadioJuke**, then select Metro's running development server or
 enter `http://<PC-LAN-IP>:8081` in its development launcher (use the actual port
 printed by Metro). Select the launch mode that matches the app installed on the
 phone: `npm.cmd run start:dev` for Jukebox or `npm.cmd start` for Expo Go.

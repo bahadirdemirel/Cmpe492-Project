@@ -44,7 +44,7 @@ export function describeActivity(event, name, title) {
     case 'refund': return `${name(event.actor)} got a refund for ${title(event.songId)} (round #${event.roundId})`
     case 'paid': return `${name(event.actor)} earned the votes for ${title(event.songId)} (round #${event.roundId})`
     case 'start': return `The broadcast started: round #1 plays ${event.selected.map(title).join(', ')}`
-    default: return 'Jukebox activity'
+    default: return 'RadioJuke activity'
   }
 }
 

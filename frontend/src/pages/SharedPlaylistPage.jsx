@@ -18,7 +18,7 @@ export default function SharedPlaylistPage() {
   }, [token])
   if (playlist && user && !error) return <JukeboxPage key={token} sharedPlaylist={playlist} />
   return <main className="shared-playlist">
-    <Link to="/dashboard" className="brand-button"><LogoMark /><span className="brand-name">Jukebox</span><span className="brand-sub">Community Radio</span></Link>
+    <Link to="/dashboard" className="brand-button"><LogoMark /><span className="brand-name">RadioJuke</span><span className="brand-sub">Community Radio</span></Link>
     {error && <p className="field-error" role="alert">{error}</p>}
     {playlist ? <>
       <div><h1>{playlist.title}</h1><p className="card-help">Shared by {playlist.owner} · {playlist.songs.length} tracks</p></div>

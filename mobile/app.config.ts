@@ -1,7 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
 const config: ExpoConfig = {
-  name: 'Jukebox',
+  name: 'RadioJuke',
   slug: 'jukebox-mobile',
   version: '1.0.0',
   scheme: 'jukebox',
@@ -13,7 +13,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     infoPlist: {
       LSApplicationQueriesSchemes: ['metamask', 'trust', 'rainbow', 'wc'],
-      NSLocalNetworkUsageDescription: 'Connect to your local Jukebox music server and test blockchain.',
+      NSLocalNetworkUsageDescription: 'Connect to your local RadioJuke music server and test blockchain.',
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     },
   },
