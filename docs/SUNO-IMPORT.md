@@ -1,5 +1,7 @@
 # Suno bağlantısı ile kayıt
 
+Bu rehber main `180b0a4` ve [Wiki Requirements 2.1](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Requirements) kapsamındaki güncel web akışını anlatır. Kurulum ve sonuç kayıtları için [belge dizinini](README.md) kullan.
+
 Upload ekranında iki seçenek var:
 
 | Seçenek | Gerekli bilgiler | Oynatma |
@@ -7,30 +9,40 @@ Upload ekranında iki seçenek var:
 | Audio URL | Herkese açık HTTPS ses dosyası URL'si, başlık, sanatçı | Mevcut bireysel ve senkron global oynatıcı |
 | Upload from Suno | Suno şarkı/paylaşım bağlantısı ve aynı kaydın çalınabilir ses URL'si | Suno önizlemesi; bireysel/global yayın için doğrudan ses URL'si |
 
-Kullanıcının kararı: Suno parçaları da senkron global yayına girecek; gerekli
-olduğunda doğrudan ses URL'si veya MP3 sağlanacak. Bu nedenle yalnızca iframe
-açan bir parçayı oynatılabilir global kayıt gibi kabul etmiyoruz. Suno'nun
-oynatıcısına dışarıdan seek veya otomatik sıra kontrolü gönderilmiyor.
+Suno parçalarının senkron global yayında çalması için ayrıca aynı kaydın
+oynatılabilir ses URL'si gerekir. Iframe tek başına global ses kaynağı değildir;
+Suno önizlemesine dışarıdan seek veya otomatik sıra kontrolü gönderilmez.
 
 ## Kurulum
 
-1. Backend veritabanında yeni metadata alanını ekle:
+1. Backend migration'larını uygula; Suno kaynak alanını `0006_song_source_url` ekler:
 
    ```powershell
    cd backend
    .\.venv\Scripts\python.exe manage.py migrate
    ```
 
-2. Güncel CommunityJukebox kontratını deploy et. Constructor yalnızca yayın aralığını (`windowSeconds`) alır;
-   `registerSunoSong`, `supportsSunoImport` ve `sunoSource` fonksiyonları yeni.
-3. Backend, frontend ve keeper'ın aynı yeni kontrat adresini kullandığını kontrol et,
-   sonra servisleri yeniden başlat.
+2. Güncel CommunityJukebox kontratını platform treasury adresiyle dağıt.
+   Constructor yayın aralığı almaz. `contracts/` içinden yerel dağıtım:
 
-Yeni kontrat eski kontrattaki tokenları, kayıtları veya turları taşımaz. Eski
-deployment seçiliyken Audio URL çalışmaya devam eder; Suno kayıt düğmesi açık
-bir açıklamayla kapalı kalır. API'de 0006 migration gerekir. Demo kurulum script'i
-yeni çalışmada migration ve güncel kontratı kendisi hazırlar. Devam eden eski
-demo testinin zincirini sıfırlamak gerekmez; yeni demo ayrı portlarda kurulabilir.
+   ```powershell
+   npm.cmd run deploy:jukecoin:local -- --parameters ignition/parameters.local.example.json
+   ```
+
+   Parametre örneği yerel test treasury'sini seçer; başka dağıtım için hedef
+   cüzdanı açıkça belirle. Kontrat `registerSunoSong`, `supportsSunoImport` ve
+   `sunoSource` arayüzlerini içerir.
+3. Backend, frontend ve keeper'ın RPC, chain ID ve yeni kontrat adresini eşleştir;
+   servisleri yeniden başlat. Local oda da kullanılacaksa güncel LocalJukebox'ı
+   aynı registry ile dağıt. [Ana kurulum](../README.md#setup) ve
+   [local kurulum](LOCAL-JUKEBOX.md) ayrıntıları açıklar.
+
+Yeni kontrat eski token bakiyelerini, kayıtları veya turları taşımaz. Web eski
+ücret modelinde Audio URL dahil ücretli işlemleri cüzdana göndermeden reddeder;
+desteklenen eski dağıtımda ücretsiz dinleme, bakiye okuma ve admin okuma açık kalır.
+Suno özelliği olmayan dağıtımda Suno kontrolleri ayrıca kapalıdır. Kökten
+`npm run demo` güncel kontratları ve migration'ları hazırlar; her başlatma demo
+zincirini/veritabanını yeniler. Adresler için başlangıç çıktısını kullan.
 
 ## Kullanıcı akışı
 
@@ -51,12 +63,15 @@ demo testinin zincirini sıfırlamak gerekmez; yeni demo ayrı portlarda kurulab
    erişimi reddedilen MP3 adresi bu alan için uygun değildir.
    Aynı kaydın Google Drive ses dosyası paylaşım bağlantısı da kullanılabilir;
    dosya herkese açık ve 20 MB'dan küçük olmalıdır. [Drive ses rehberi](DRIVE-AUDIO.md).
-8. **Check audio URL** ile tarayıcı gerçek süreyi bulur. Başlığı/sanatçıyı kontrol et.
+8. **Check audio URL** ile tarayıcı gerçek süreyi bulur. Kayıt 15–300 saniye
+   olmalıdır. Başlığı/sanatçıyı kontrol et.
 9. **Register Suno song from wallet** işlemini MetaMask'ta onayla. Toplam kayıt
    bedeli **bir kez 10 JUKE**, doğrudan platform cüzdanına gider; ayrıca kaynak bağlama ücreti yok ve JUKE yakılmaz.
 10. Library, Profile ve playlist satırlarında **Suno source** bağlantısı görünür.
-    Listen ödemesi yükleyiciye gider. Oy, süre bütçesi, art arda yayın ve iade kuralları
-    diğer ses URL'leriyle aynıdır. Suno önizlemesi ücretli dinleme sayılmaz.
+    Bireysel dinleme 1 JUKE'yi yükleyiciye aktarır. Üç tam şarkılık global tur,
+    15 saniyelik kapanış, önceki turun şarkılarını hemen tekrarlamama, Golden Vote
+    önceliği ve normal oyların ödeme/iade kuralları diğer ses URL'leriyle aynıdır.
+    Sabit süre bütçesine sığdırma yoktur. Suno önizlemesi ücretli dinleme sayılmaz.
 
 Bu sürüm bilgisayardan MP3 dosyası yükleme veya dosyayı başka yere otomatik aktarma
 eklemez. İndirilen MP3 tek başına herkese açık URL oluşturmaz. Henüz kullanılabilir
@@ -65,8 +80,9 @@ erişilebilir bir adreste sunulması ayrıca tamamlanmalıdır.
 
 ## Kabul senaryoları
 
-- Kullanıcının kısa linki `https://suno.com/s/ENNq4omguiJ3QSGb` ile **Yarım Kalmasın
-  Baharım** şarkı sayfası ve önizlemesi açılmalı. Metadata sağlanıyorsa başlık otomatik gelir.
+- Test için kullanılmasına izin verilen, erişilebilir bir Suno şarkısı ve kısa
+  paylaşım bağlantısı seç. Doğru şarkı sayfası ve önizlemesi açılmalı; metadata
+  sağlanıyorsa başlık otomatik gelmeli. Dış kaynak erişimi değişebilir.
 - Aynı şarkının `/song/` ve `/embed/` adresleri aynı standart kaynak URL'sine dönmeli.
 - Sahte `suno.com.evil.test` hostu, kullanıcı/şifre içeren URL, Suno profil veya playlist
   sayfası reddedilmeli. Suno dışına redirect takip edilmemeli.
@@ -78,21 +94,23 @@ erişilebilir bir adreste sunulması ayrıca tamamlanmalıdır.
   süre temizlenmeli. URL değiştirilince süre tekrar doğrulanmalı.
 - Sayfa yenilenip pending kayıt kontrol edilirse aynı işlem için yeniden ödeme
   gönderilmemeli. Başka kaynağa/şarkıya ait receipt kabul edilmemeli.
-- Kayıtlı Suno parçasına ücretli oy ver, turu kapat: sığıyorsa seçilmeli ve normal
-  global oynatıcıda zamanına göre çalmalı; sığmıyorsa oylar tam iade edilmeli.
+- Temiz bir hedef turda uygun Suno parçasına normal oy ver. Seçim Golden Vote
+  önceliği, normal oy sırası ve rotasyona göre yapılmalı; seçilirse normal global
+  oynatıcıda tam çalmalı ve oy geliri yükleyiciye gitmeli. Seçilmeyen normal
+  oyların JUKE bedeli tam iade edilmeli. Başarısız cüzdan onayı ücret kesmemeli.
 
 API yalnızca allowlist'teki Suno HTML metadata'sını okur. En fazla dört adım,
 istek başına dört saniye ve iki MB yanıt sınırı vardır. Ses indirme/proxy, Suno
 şifre/cookie saklama veya korumalı akışı çözme işlemi yapılmaz.
 
-## Bu değişikliğin doğrulaması
+## Doğrulama kaydı
 
-- Backend: 42 test, migration kontrolü başarılı.
-- Kontrat: 30 test; Suno kaydı, tek kayıt ücreti, dinleme geliri ve global seçim dahil.
-- Frontend: 13 test; URL normalizasyonu, güvenilir iframe adresi ve işlem türleri dahil.
-- Ayrı gerçek zincirde 11 kontrol geçti. Suno kaynaklı QA kaydı açık Samplelib test
-  sesiyle dinlendi, oylanıp global seçime ve ödemeye girdi; bu test kullanıcının
-  gerçek Suno sesini içe aktardığı anlamına gelmez.
-- Tarayıcıda gerçek kısa link çözüldü, başlık ve Suno önizlemesi görüldü. Her iki
-  modda açık test sesi 3.20 saniye olarak algılandı; mod değişince doğrulama temizlendi.
-  Konsolda hata yoktu. MetaMask uzantı onayları manuel kabul testidir.
+Güncel otomatik sonuçlar ve bekleyen manuel kontroller
+[Wiki Test Report](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Report)
+içindedir. Önceki Suno geliştirmesinin kısa ses/sabit tur gözlemleri
+[tarihsel QA raporuna](../qa/web/TEST-REPORT.md) aittir; güncel 15–300 saniye
+kuralının veya güncel cüzdan akışının kabulü olarak kullanılamaz.
+
+Yeni manuel denemede commit, kaynak ve oynatılabilir ses URL'leri, kontrat/epoch,
+hedef tur, işlem hash'leri, 10 JUKE kayıt alıcısı, dinleme/oy/iade sonucu ve ses
+oynatımını kaydet. [Ödeme rehberi](PAYMENT-TESTS.md) beklenen bakiye farklarını verir.

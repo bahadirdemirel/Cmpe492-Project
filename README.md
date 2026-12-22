@@ -2,6 +2,10 @@
 
 Boğaziçi University Computer Engineering graduation project: a community Web3 jukebox.
 
+## Documentation
+
+The implementation baseline is [main `180b0a4`](https://github.com/bahadirdemirel/Cmpe492-Project/commit/180b0a4df36add7c86630008b1a6ee354a3e157b), after PR #11. Start with the [documentation index](docs/README.md), [Wiki Requirements 2.1](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Requirements), [design/UML pages](https://github.com/bahadirdemirel/Cmpe492-Project/wiki) and [test evidence](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Report). The [frontend guide](frontend/README.md) covers web configuration, routes and checks. Historical QA reports are labelled separately from current setup and acceptance guides.
+
 ## Current web behavior
 
 - Wallet signature login, or password login with a linked wallet.
@@ -13,8 +17,8 @@ Boğaziçi University Computer Engineering graduation project: a community Web3 
 - Personal favorites, shareable playlists and a Profile tab for your uploads and playlists.
 - Buy any number of votes at 1 JUKE each. While one round plays, the next round is voted on.
 - Every round plays exactly 3 songs, so its length is the sum of their lengths. Voting closes 15 s before the playing round ends.
-- The 3 most-voted songs play (ties: the song voted first wins); free places come from the rotation line. See [Rounds](#rounds).
-- Votes for selected songs pay their uploaders. Votes for songs ranked 4th or lower return in full to the voters' wallets.
+- Without Golden Vote, the 3 most-voted songs play (ties: the song voted first wins); free places come from the rotation line. Golden Vote reserves first place, leaving two places for normal ranking/rotation. See [Rounds](#rounds).
+- Normal votes on selected songs pay their uploaders; all excluded normal votes return in full to the voters' wallets.
 - Permissionless on-chain finalization and bounded refund batches. A local development keeper automates them.
 - Revocable voting delegation with an owner-defined per-round spending cap and an expiry; refunds go to the paying owner.
 - Live voting view: countdown, the projected next round, vote bars with the top-3 line, and an activity feed.
@@ -35,8 +39,10 @@ this is an interface-level paid listening flow, not DRM or private external host
 Suno embeds provide a preview; global playback requires a public audio-file URL
 for the same recording. A page link or browser blob is not a global audio source.
 The new `registerSunoSong` method stores both URLs for one registration fee.
-Run migration `0006_song_source_url` and deploy the updated contract before using
-Suno registration. Previous deployments retain direct-audio registration.
+Apply backend migrations, including `0006_song_source_url`, and deploy the current
+contract with its treasury parameter before using Suno registration. Older
+contracts do not gain new methods; the current web client refuses all paid actions
+on an older fee model while keeping supported free listening and reads available.
 
 **Google Drive audio setup and checks:** [docs/DRIVE-AUDIO.md](docs/DRIVE-AUDIO.md).
 
@@ -231,17 +237,20 @@ themselves just because a deadline passes.
   local keeper does it) makes round 1 from the front of the rotation line.
 - **Voting.** While round N plays, everyone votes for round N+1. Voting closes
   15 s before round N ends.
-- **Selection.** The 3 most-voted songs win (ties: the song voted first wins).
-  If fewer than 3 songs got votes, the free places are filled from the front of
-  the rotation line. These are shown in the app as "up next if nobody votes".
-  Voted songs play first, then the rotation songs.
+- **Selection.** A Golden Vote song takes first place if one was purchased.
+  Fill the remaining places with the highest normal-vote totals, skipping that
+  song if it also received normal votes (ties: the song voted first wins).
+  Without Golden Vote, all 3 places use normal ranking. Any unfilled places come
+  from the front of the rotation line, shown as "up next if nobody votes".
 - **No back-to-back repeats.** Songs of the round right before cannot be voted
   for or chosen.
 - **Rotation line.** It starts in registration order. Every song that plays,
   voted or not, moves to the end, and new uploads join the end. Songs that were
   up next but were voted out keep their place.
-- **Money.** Votes for the 3 selected songs pay their uploaders. Votes for songs
-  ranked 4th or lower are refunded in full.
+- **Money.** Normal votes on selected songs pay their uploaders; all excluded
+  normal votes are refunded in full. With Golden Vote, a song ranked third by
+  normal votes can be excluded because one place is reserved. Golden Vote's
+  uploader/platform shares are paid at purchase, separately from normal settlement.
 - **No button needed to keep music going.** After the cutoff the contract
   already knows the next round, and the player reads it from there. If the
   keeper misses multiple rounds, playback continues through the same three-song
@@ -260,9 +269,14 @@ Delegation authorizes only `voteFor`, not ERC20 transfers or general wallet acce
 The owner chooses 1–1000 votes per round and an expiry covering 1–144 rounds.
 The delegate pays native gas; JUKE is charged directly to the owner's wallet.
 Revoking, renewing or changing a delegate does not reset the round's spent cap.
-Direct votes remain independent of this delegated cap. Charts count delegated
-votes once inside total votes, then break ties by paid listens and newer
-registrations. Broadcast selection still sorts only by total votes.
+Direct votes remain independent of this delegated cap. The staff panel counts
+delegated votes once in song totals, sorts by votes, then paid listens and then
+ascending song ID. Uploaders rank by JUKE earned. Registration timestamps remain
+available on-chain but are not a ranking tie-breaker in this UI. Members have
+personal Vote History instead of the previous Round History And Charts view.
+Broadcast selection uses Golden priority, normal vote totals and first-vote order,
+then rotation. See the [scope summary](docs/REQUIREMENTS-STATUS.md) for the boundary
+between the original project brief and current implementation.
 
 ## Checks
 
@@ -278,18 +292,19 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Isolated live-chain checks, in two terminals from repo root:
+The [main CI run](https://github.com/bahadirdemirel/Cmpe492-Project/actions/runs/50885377777)
+verified 94 backend, 65 contract and 65 frontend tests, frontend lint/build and
+migration consistency on `180b0a4`. These are automated results, not coverage
+percentages or complete browser/MetaMask acceptance. The [wiki test report](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Report)
+records pending manual and operational checks. Documentation edits do not rerun
+those application suites.
 
-```powershell
-.\qa\web\start-isolated.ps1 -KeepAlive
-# Other terminal:
-node qa/web/smoke.mjs
-```
-
-The isolated test uses ports 18000/18545/15173 and separate DB/log paths under
-ignored `qa/web/runtime/`. *Not yet updated for 3-song rounds.* It deploys a 30-second demo interval and reads public
-Samplelib WAV recordings in the test client to obtain actual durations; the API
-does not download their audio. See [the validation report](qa/web/TEST-REPORT.md).
+For current integration/manual acceptance, run the [five-user demo](docs/DEMO-GUIDE.md)
+and follow [payment](docs/PAYMENT-TESTS.md) and [web](docs/WEB-TESTING.md) scenarios.
+The older `qa/demo/`, `qa/web/` and `qa/pr2/` harnesses have not been updated for
+the current contracts and are not current acceptance runners. Their reports are
+[historical evidence](docs/README.md#historical-records); old prices, burn behavior
+and fixed-duration slots in them apply only to their recorded baselines.
 
 ## Legacy compatibility
 
