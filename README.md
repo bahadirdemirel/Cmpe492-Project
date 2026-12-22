@@ -303,7 +303,7 @@ For current integration/manual acceptance, run the [five-user demo](docs/DEMO-GU
 and follow [payment](docs/PAYMENT-TESTS.md) and [web](docs/WEB-TESTING.md) scenarios.
 The older `qa/demo/`, `qa/web/` and `qa/pr2/` harnesses have not been updated for
 the current contracts and are not current acceptance runners. Their reports are
-[historical evidence](docs/README.md#tarihsel-kayıtlar); old prices, burn behavior
+[historical evidence](docs/README.md#historical-records); old prices, burn behavior
 and fixed-duration slots in them apply only to their recorded baselines.
 
 ## Legacy compatibility
