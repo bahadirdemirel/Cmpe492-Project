@@ -1,134 +1,147 @@
-# Web kurulumu ve kabul testleri
+# Web setup and acceptance tests
 
-Bu rehber güncel web uygulaması içindir. Kurulumun ana kaynağı
-[README](../README.md#setup), ücret ve bakiye kontrollerinin ayrıntıları
-[PAYMENT-TESTS.md](PAYMENT-TESTS.md) dosyasıdır.
+This guide is for the current web application. The main source for setup is the
+[README](../README.md#setup); details of fee and balance checks are in
+[PAYMENT-TESTS.md](PAYMENT-TESTS.md).
 
-## 1. Ortamı hazırlama
+## 1. Preparing the environment
 
-1. İlk kurulum bağımlılıklarını ve backend migration'larını README'ye göre tamamla.
-2. Hızlı beş hesaplı ortam için depo kökünde `npm.cmd run demo` çalıştır.
-   [Demo rehberi](DEMO-GUIDE.md) hesapları, şifreleri, cüzdan eşlemesini ve
-   otomatik açılış senaryosunu açıklar. Başlangıç çıktısındaki adresleri kullan.
-3. Ayrı kurulumda global kontratı platform treasury parametresiyle dağıt;
-   API, web ve keeper'a aynı kontrat adresini/RPC'yi ver. Local oda testleri için
-   local kontratı ve üyelik imzacısını da [LOCAL-JUKEBOX.md](LOCAL-JUKEBOX.md)
-   uyarınca yapılandır. Önceki kontrat dağıtımları yeni ücretleri kazanmaz.
-4. Manuel finans testinde botları duraklat ve sabit ikinci-tur senaryosunun
-   bitmesini bekle. Başlangıç bakiyelerini, hedef turu ve işlem hash'lerini kaydet.
+1. Complete the first-time dependencies and backend migrations according to the README.
+2. For a quick five-account environment, run `npm.cmd run demo` in the repository root.
+   The [Demo guide](DEMO-GUIDE.md) explains the accounts, passwords, wallet mapping and
+   the automatic opening scenario. Use the addresses from the startup output.
+3. In a separate setup, deploy the global contract with the platform treasury parameter;
+   give the API, web client and keeper the same contract address/RPC. For local room
+   tests, also configure the local contract and the membership signer according to
+   [LOCAL-JUKEBOX.md](LOCAL-JUKEBOX.md). Earlier contract deployments do not gain the new fees.
+4. For manual finance tests, pause the bots and wait for the fixed second-round
+   scenario to finish. Record the starting balances, the target round and the
+   transaction hashes.
 
-## 2. Güncel kurallar
+## 2. Current rules
 
-| İşlem | Ücret ve dağılım |
+| Action | Fee and distribution |
 | --- | --- |
-| Şarkı kaydı | 10 JUKE → platform treasury |
-| Bireysel dinleme | 1 JUKE → kayıtlı yükleyici |
-| Normal global oy | 1 JUKE/oy → escrow → seçilirse yükleyici; seçilmezse tam iade |
-| Golden Vote | 10 JUKE → hemen 1 yükleyici + 9 platform |
-| Local oda açma | Bir kez 100 JUKE → platform |
-| Local oy | Sahibin belirlediği tam sayı JUKE (0 ücretsiz); aynı ödeme/iade ilkesi |
+| Song registration | 10 JUKE → platform treasury |
+| Individual listen | 1 JUKE → registered uploader |
+| Normal global vote | 1 JUKE/vote → escrow → the uploader if selected; a full refund if not |
+| Golden Vote | 10 JUKE → immediately 1 to the uploader + 9 to the platform |
+| Opening a local room | 100 JUKE once → platform |
+| Local vote | Whole-number JUKE set by the owner (0 = free); the same payout/refund principle |
 
-Ücretler JUKE yakmaz. Native gas ayrıdır; canlı yayın ücretsizdir. Sunucuda
-kullanıcı depozitosu tutulmaz; oyların bekleme bakiyesi kontrat escrow'undadır.
+Fees do not burn JUKE. Native gas is separate; the live broadcast is free. No user
+deposit is held on the server; the pending balance of votes is in the contract escrow.
 
-Global yayın en az altı kayıtlı şarkıyla başlar. Her tur **tam üç şarkı** çalar;
-tur süresi bu şarkıların toplam süresidir. Şarkılar 15–300 saniye olmalıdır.
-Mevcut tur sırasında sonraki tura oy verilir, oylama bitişten 15 saniye önce
-kapanır. Önceki turun şarkıları hemen sonraki turda seçilemez. Eşit normal oyda
-ilk oy alan öne geçer; boş yerler rotasyon sırasından doldurulur.
-Golden Vote varsa ilk sıra ona ayrılır ve kalan iki sıra normal seçimle doldurulur.
+The global broadcast starts with at least six registered songs. Each round plays
+**exactly three songs**; the round's length is the total length of these songs. Songs
+must be 15–300 seconds long. Votes for the next round are cast during the current
+round, and voting closes 15 seconds before the end. Songs of the previous round cannot
+be selected in the immediately following round. On equal normal votes, the song voted
+for first goes ahead; empty places are filled from the rotation order. If there is a
+Golden Vote, first place is reserved for it and the remaining two places are filled by
+normal selection.
 
-## 3. Giriş, cüzdan ve bakiye
+## 3. Sign-in, wallet and balance
 
-1. Bir kullanıcıyla kaydol/giriş yap. Çıkış ve tekrar girişte oturum davranışını dene.
-2. MetaMask'ı bağla ve hesapla eşleştir. Alternatif olarak cüzdan imzasıyla
-   giriş akışını dene. Yanlış hesaba geçince ödeme engellenmeli.
-3. Doğru chain ID ile yanlış yerel RPC kullanımını dene: deployment uyuşmazlığı
-   açıklanmalı. Doğru RPC'ye dönünce bakiye okunmalı.
-4. Yerel faucet'ten JUKE talep et; aynı gün tekrar talep bekleme uyarısı vermeli.
-   Gas için native test ETH gerekir. Zincir sıfırlanınca eski nonce verisini
-   yalnızca test ağı için temizle.
-5. Ücret modeli eski ama desteklenen bir kontratta ücretsiz yayın, bakiye ve
-   admin okuması çalışmalı; ücretli işlem güncel dağıtım açıklamasıyla kapanmalı.
-   Fiyat sabitleri yayın yenilemesi sırasında sürekli sorgulanmamalı.
+1. Register/sign in with a user. Try the session behavior when logging out and signing in again.
+2. Connect MetaMask and link it to the account. Alternatively, try the wallet-signature
+   sign-in flow. Switching to the wrong account should block payments.
+3. Try the correct chain ID with the wrong local RPC: the deployment mismatch should be
+   explained. After returning to the correct RPC, the balance should be read.
+4. Claim JUKE from the local faucet; claiming again on the same day should show a
+   waiting notice. Native test ETH is needed for gas. When the chain is reset, clear old
+   nonce data for the test network only.
+5. On a contract with an old but supported fee model, free broadcast, balance and admin
+   reads should work; paid actions should be blocked with an explanation about the
+   current deployment. Price constants must not be queried continuously during
+   broadcast refreshes.
 
-## 4. Şarkı kaydı ve bireysel dinleme
+## 4. Song registration and individual listening
 
-1. Upload'da public HTTPS ses URL'sini kontrol et; süreyi, başlığı ve sanatçıyı doğrula.
-2. Cüzdan onayını reddet: kayıt ücreti ve başarılı kayıt oluşmamalı. Sonra onayla:
-   kullanıcı −10, platform +10 JUKE; kayıt Library ve Profile'da görünmeli.
-3. Aynı kaydı başka kullanıcı bireysel dinlesin: dinleyici −1, yükleyici +1 JUKE;
-   ses açılmalı ve ödeme doğrulaması başarısızsa anlaşılır hata görünmeli.
-4. Kendi şarkısını dinleyen yükleyicinin net JUKE değişimi sıfır olmalı; gas ayrıdır.
-5. Çok kısa/uzun, ses olmayan veya private kaynağı dene; geçersiz metadata
-   ödeme öncesi reddedilmeli. Public dış ses kaynağı erişimi DRM sağlamaz.
-6. [Suno import](SUNO-IMPORT.md) ve [Google Drive](DRIVE-AUDIO.md) senaryolarını
-   tekrarla. Suno sayfa/preview bağlantısına ek olarak globalde oynatılabilir
-   gerçek ses kaynağı gerekir; kayıt ücreti yine yalnızca 10 JUKE'dir.
+1. In Upload, check a public HTTPS audio URL; verify the duration, title and artist.
+2. Reject the wallet confirmation: no registration fee and no successful registration
+   should be created. Then confirm: the user −10, the platform +10 JUKE; the registration
+   should appear in Library and Profile.
+3. Let another user buy an individual listen of the same registration: listener −1,
+   uploader +1 JUKE; audio should start, and if payment verification fails a clear error
+   should appear.
+4. For an uploader listening to their own song, the net JUKE change should be zero; gas
+   is separate.
+5. Try a very short/long, non-audio or private source; invalid metadata should be
+   rejected before payment. Access to a public external audio source does not provide DRM.
+6. Repeat the [Suno import](SUNO-IMPORT.md) and [Google Drive](DRIVE-AUDIO.md) scenarios.
+   In addition to the Suno page/preview link, a real audio source that can play in the
+   global broadcast is required; the registration fee is still only 10 JUKE.
 
-## 5. Global tur, oy ve iade
+## 5. Global round, votes and refunds
 
-1. İki tarayıcı oturumunda **Join the live broadcast** kullan. Aynı şarkının
-   yaklaşık aynı anını duymalısın. Sayfa yenilenince yayının güncel konumuna dönmeli.
-2. Temiz bir hedef turda dört uygun şarkıya 10/7/5/3 oy ver. Ödemeler
-   10/7/5/3 JUKE olarak escrow'a gitmeli. Tahmini sıra, oy çubukları ve aktivite
-   güncellenmeli; çalan şarkıya oy verilememeli.
-3. Oylama kapanınca geç oy engellenmeli. Keeper sonuçlandırınca ilk üç şarkı
-   çalmalı; gelirler yükleyicilere ve son şarkının 3 JUKE'si ödeyene gitmeli.
-4. Normal oy eşitliğini ayrı bir turda dene; ilk oy alan kazanmalı. Oy yokken
-   rotasyon kullanılmalı. Tur sonuçları ve Vote History doğru hedefi göstermeli.
-5. İşlemi cüzdanda reddetme ve yayınlandıktan sonra sayfayı yenileme durumlarını
-   dene. Kaydedilmiş işlem hash'ini kontrol etmek ikinci kez ödeme göndermemeli.
+1. Use **Join the live broadcast** in two browser sessions. You should hear roughly the
+   same moment of the same song. After a page reload, playback should return to the
+   broadcast's current position.
+2. In a clean target round, cast 10/7/5/3 votes for four eligible songs. The payments
+   should go to escrow as 10/7/5/3 JUKE. The projected order, vote bars and activity
+   should update; it should not be possible to vote for a song that is playing.
+3. Once voting closes, late votes should be blocked. When the keeper settles the round,
+   the first three songs should play; the proceeds should go to the uploaders and the
+   last song's 3 JUKE back to the payer.
+4. Try a normal-vote tie in a separate round; the song voted for first should win. When
+   there are no votes, rotation should be used. Round results and Vote History should
+   show the correct target.
+5. Try rejecting a transaction in the wallet, and reloading the page after it has been
+   broadcast. Checking the saved transaction hash must not send a second payment.
 
-Golden Vote testi: başka bir uygun şarkı için 10 JUKE öde; 1 yükleyiciye, 9
-platforma hemen gitmeli. Altın şarkı sonraki turda ilk çalmalı ve normal oy sayısı
-artmamalı. Aynı hedefte tek Golden Vote vardır; aynı cüzdan bir hedef tur atlayarak
-tekrar kullanabilir. Ayrıntılı bakiye ve negatif testler: [P01/P02](PAYMENT-TESTS.md).
+Golden Vote test: pay 10 JUKE for another eligible song; 1 should go to the uploader and
+9 to the platform immediately. The golden song should play first in the next round and
+its normal vote count must not increase. There is a single Golden Vote per target; the
+same wallet can use it again after skipping one target round. Detailed balance and
+negative tests: [P01/P02](PAYMENT-TESTS.md).
 
-## 6. Yayın kesintisine dayanıklılık
+## 6. Resilience to broadcast interruptions
 
-Bunu ayrı bir test ortamında yap. Zinciri, API'yi ve web'i açık tutup yalnızca
-keeper'ı duraklat; zincir zamanının ilerlediğini doğrula. Birden fazla tur geçsin.
+Do this in a separate test environment. Keep the chain, API and web client running and
+pause only the keeper; confirm that chain time advances. Let several rounds pass.
 
-- Oynatıcı aynı rotasyonla devam etmeli; hemen ardışık tekrar oluşmamalı.
-- Sonuçlandırma gerideyken yeni oy kapalı kalmalı.
-- Aynı yapılandırmayla keeper'ı yeniden başlat. Kaydedilen turlar, izlenen yayın
-  çizelgesiyle eşleşmeli; bekleyen ödeme ve iadeler tamamlanmalı.
-- Yakalama ve tekrar sonuçlandırma ödeme/iade çoğaltmamalı. Zinciri yeniden
-  başlatmak bu senaryoyu test etmez; o işlem tüm demo durumunu siler.
+- The player should continue with the same rotation; no immediate back-to-back repeat
+  should occur.
+- While settlement is behind, new voting should stay closed.
+- Restart the keeper with the same configuration. The recorded rounds should match the
+  broadcast schedule that was heard; pending payouts and refunds should complete.
+- Catching up and settling again must not duplicate payouts/refunds. Restarting the chain
+  does not test this scenario; it erases the whole demo state.
 
-## 7. Kişisel özellikler ve local odalar
+## 7. Personal features and local rooms
 
-- Library'de favori ekle/çıkar; iki favoriden oy taslağı oluştur. 2+3 oyun
-  önizlemesi 5 oy / 5 JUKE olmalı. Eski hedef turdaki taslak açık inceleme olmadan
-  yeni tura gönderilmemeli.
-- Playlist oluştur, sırayı değiştir, yenile ve paylaş. Paylaşılan sıra korunmalı;
-  ziyaretçi sahibinin listesini değiştirememeli.
-- Profile/Your Musics yalnızca bağlı cüzdanın yüklemelerini göstermeli.
-- Delegasyonda limit/son kullanma seç; JUKE sahibinden, gas temsilciden çıkmalı.
-  Yetkiyi yenilemek aynı turda harcanan limiti sıfırlamamalı; iade sahibine gitmeli.
-- Local oda oluşturma, davet, ücretsiz dinleme, fiyat/kurallar, üyeler,
-  pause/restart ve kapatma için [birleşik beş hesaplı testi](COMBINED-FEATURE-TESTS.md)
-  ve [local kurallarını](LOCAL-JUKEBOX.md) uygula.
+- Add/remove favorites in Library; create a vote draft from two favorites. A preview of
+  2+3 votes should show 5 votes / 5 JUKE. A draft for an old target round must not be
+  sent to the new round without explicit review.
+- Create a playlist, change its order, reload and share it. The shared order should be
+  kept; a visitor must not be able to change the owner's list.
+- Profile/Your Musics should show only the linked wallet's uploads.
+- In delegation, choose a limit/expiry; JUKE should come from the owner and gas from the
+  delegate. Renewing the authorization must not reset the limit already spent in the
+  same round; refunds should go to the owner.
+- For local room creation, invitations, free listening, price/rules, members,
+  pause/restart and closing, follow the [combined five-account test](COMBINED-FEATURE-TESTS.md)
+  and the [local rules](LOCAL-JUKEBOX.md).
 
-## 8. İşlem geçmişi ve admin
+## 8. Transaction history and admin
 
-1. **Transactions And Income** içinde kayıt, dinleme, oy, iade, Golden payları
-   ve local oda ücretini karşılaştır. Approval ödeme sayılmamalı; aynı işlemdeki
-   açıklama olayları ve transferler toplamları ikiye katlamamalı.
-2. **Vote History** yalnızca hesabın ilgili oylarını; delegasyon ve local
-   session/round ayrımlarını göstermeli. Yüklenen kayıtlarla sınırlı toplamları
-   ömür boyu bakiye olarak yorumlama.
-3. Yerel demoda admin/admin ile paneli aç. Platform Income kayıt/Golden/oda
-   gelirlerini göstermeli. Local hareketler kendi türleri ve oda adıyla görünmeli;
-   global tur oy/escrow istatistiklerine eklenmemeli.
-4. Normal hesap admin verisine erişememeli. Admin cüzdan bağlamamalı ve
-   dinleyici/local sayfalara geçememeli. Bot anahtarı otomatik kullanıcıları
-   duraklatıp devam ettirebilmeli.
+1. In **Transactions And Income**, compare registration, listening, votes, refunds,
+   Golden shares and the local room fee. An approval must not count as a payment;
+   description events and transfers in the same transaction must not double the totals.
+2. **Vote History** should show only the account's own relevant votes, with delegation
+   and local session/round distinctions. Do not interpret totals that are limited to the
+   loaded records as a lifetime balance.
+3. In the local demo, open the panel with admin/admin. Platform Income should show the
+   registration/Golden/room income. Local movements should appear with their own types
+   and the room name; they must not be added to the global round vote/escrow statistics.
+4. A normal account must not be able to access admin data. The admin must not link a
+   wallet and must not be able to go to the listener/local pages. The bot switch should
+   be able to pause and resume the automatic users.
 
-## 9. Doğrulama kaydı
+## 9. Validation record
 
-README'deki backend, kontrat ve frontend kontrollerini çalıştır. Her manuel
-senaryo için commit, ortam/deployment, hesaplar, tur/session, hash'ler ve beklenen
-ile gerçek sonucu kaydet. Otomatik test sonucu ile manuel MetaMask/ses kabulünü
-ayrı kaydet; çalıştırılmamış senaryoyu geçti olarak işaretleme.
+Run the backend, contract and frontend checks from the README. For each manual scenario,
+record the commit, environment/deployment, accounts, round/session, hashes and the
+expected and actual outcome. Record automated test results and manual MetaMask/audio
+acceptance separately; do not mark a scenario that was not run as passed.

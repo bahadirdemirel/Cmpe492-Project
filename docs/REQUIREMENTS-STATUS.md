@@ -1,80 +1,86 @@
-# Web gereksinim durumu
+# Web requirements status
 
-**Uygulama temeli:** [main `180b0a4`](https://github.com/bahadirdemirel/Cmpe492-Project/commit/180b0a4df36add7c86630008b1a6ee354a3e157b),
-PR #11 sonrası, 21 Aralık 2026. Bu dosya uygulanan kapsamın kısa özetidir.
-Numaralı gereksinimler ve tasarım/test eşlemesi için
+**Implementation baseline:** [main `180b0a4`](https://github.com/bahadirdemirel/Cmpe492-Project/commit/180b0a4df36add7c86630008b1a6ee354a3e157b),
+after PR #11, 21 December 2026. This file is a short summary of the implemented scope.
+For the numbered requirements and the design/test mapping,
 [Wiki Requirements 2.1](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Requirements)
-ve [Traceability](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Requirements-Traceability)
-esas alınır. Uygulanmış özellik ile manuel kabulü tamamlanmış özellik aynı değildir.
+and [Traceability](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Requirements-Traceability)
+are authoritative. An implemented feature is not the same as a feature whose manual acceptance is complete.
 
-## Uygulanan web kapsamı
+## Implemented web scope
 
-| İhtiyaç | Mevcut davranış | Gereksinim grubu |
+| Need | Current behavior | Requirement group |
 | --- | --- | --- |
-| Hesap ve cüzdan | Şifre veya sahiplik imzasıyla giriş, cüzdan bağlama ve doğrudan cüzdandan ödeme. Sunucuda kullanıcı harcama bakiyesi/depozito yok. | 1.1.2–1.1.3 |
-| URL ile şarkı kaydı | Public ses URL'si ve 15–300 saniye süre; Suno kaynak bağlantısı ayrı tutulur, Drive sesleri sınırlı relay ile oynatılır. Yeni web ses dosyaları sunucuda saklanmaz. | 1.1.4, 1.2.5 |
-| Bireysel dinleme | Onaylanan 1 JUKE doğrudan kayıtlı yükleyiciye gider; global/local zaman çizelgesini değiştirmez. | 1.1.5 |
-| Favoriler ve playlistler | Favoriler, sırası saklanan özel/paylaşılabilir playlistler ve giriş sonrası paylaşılan listeye dönüş var. | 1.1.6 |
-| Favorilerden oy taslağı | Miktar, ödeyen cüzdan ve hedef tur saklanır; toplu satın alma atomiktir. Eski tur taslağı yeni hedef için açık inceleme ister. | 1.1.6.9–1.1.6.11 |
-| Global normal oy | Bir cüzdan birden fazla oy/şarkı satın alabilir. Oy başına 1 JUKE escrow'a gider; seçilenlerin geliri yükleyiciye, seçilmeyenlerin tamamı ödeyene döner. | 1.1.7, 1.2.4 |
-| Delegasyon | İptal edilebilir, tur başına kümülatif limitli ve son kullanma turlu normal oy yetkisi. JUKE sahibinden, gas temsilciden çıkar; iade sahibine gider. | 1.1.8 |
-| Global yayın | Her tur tam üç şarkıdır; süreleri toplanır. Sonraki tur mevcut tur sırasında oylanır; kapanış bitişten 15 saniye öncedir. Başlangıç için en az altı şarkı gerekir. | 1.1.9, 1.2.3 |
-| Tekrar ve seçim | Önceki turun şarkıları hemen sonraki turda seçilemez. Golden varsa ilk sıradadır; kalan yerler normal oy ve ardından rotasyonla dolar. Normal oy eşitliğinde ilk oy alan kazanır. | 1.1.7.6, 1.2.3 |
-| Golden Vote | Hedef tur başına bir tane; 10 JUKE'nin 1'i yükleyiciye, 9'u platforma hemen gider. Normal oy eklemez, delege edilemez; aynı cüzdan bir hedef tur atlar. | 1.1.11 |
-| Profil ve geçmiş | Yüklemeler/playlistler, kişisel global/local Vote History ve gerçek cüzdan hareketleri var. Delege eden/ödeyen ayrılır; olay açıklamaları transferleri çoğaltmaz. | 1.1.10 |
-| Local jukebox | Bir kez 100 JUKE ile açılır, kod/linkle katılım ve ücretsiz canlı dinleme vardır. Sahip playlisti, 1–5 şarkılık turları, tam sayı oy fiyatını (0 ücretsiz), limitleri ve tekrarları belirler. | 1.1.12 |
-| Local üye ve session yönetimi | Üye çıkarma, yeniden izin, ayrılma, pause/restart/kalıcı kapatma var. Bekleyen oylar eski session fiyatından iade edilir; eski oy ve limit kullanımı korunur. | 1.1.12.10–1.1.12.16 |
-| Staff paneli | Ayrı erişim, yayın/işlem/gelir izleme, global/local ayrımı ve açıkça etkinleştirilmiş yerel demo bot kontrolü var. Staff uygulama üzerinden cüzdan bağlamaz veya local odaya katılmaz. | 1.1.13 |
-| Yayın devamlılığı | Zincir takvimi ve geciken keeper için aynı rotasyonu kullanan okuma akışı var. Ödeme/iade ve yeni oyların açılması yine zincir işlemleriyle sonuçlandırmaya bağlıdır. | 1.1.9.8, 2.7 |
+| Account and wallet | Sign-in by password or ownership signature, wallet linking and payment directly from the wallet. No user spending balance or deposit on the server. | 1.1.2–1.1.3 |
+| Song registration by URL | Public audio URL and a duration of 15–300 seconds; the Suno source link is stored separately, and Drive audio plays through a bounded relay. New web audio files are not stored on the server. | 1.1.4, 1.2.5 |
+| Individual listening | The confirmed 1 JUKE goes directly to the registered uploader; it does not change the global/local timeline. | 1.1.5 |
+| Favorites and playlists | Favorites, private/shareable playlists with a saved order, and return to the shared list after sign-in. | 1.1.6 |
+| Vote draft from favorites | Quantity, paying wallet and target round are saved; the batch purchase is atomic. A draft for an old round requires explicit review for the new target. | 1.1.6.9–1.1.6.11 |
+| Normal global vote | A wallet can buy several votes for several songs. Each vote's 1 JUKE goes to escrow; proceeds for selected songs go to the uploader, and the full amount for unselected songs returns to the payer. | 1.1.7, 1.2.4 |
+| Delegation | A revocable right to cast normal votes, with a cumulative per-round limit and an expiry round. JUKE comes from the owner and gas from the delegate; refunds go to the owner. | 1.1.8 |
+| Global broadcast | Each round is exactly three songs; their durations are added up. The next round is voted on while the current round plays; voting closes 15 seconds before the end. At least six songs are needed to start. | 1.1.9, 1.2.3 |
+| Repeats and selection | Songs of the previous round cannot be selected in the immediately following round. A Golden song, if any, takes first place; the remaining places are filled by normal votes and then by rotation. On equal normal votes, the song voted for first wins. | 1.1.7.6, 1.2.3 |
+| Golden Vote | One per target round; of the 10 JUKE, 1 goes to the uploader and 9 to the platform immediately. It adds no normal votes and cannot be delegated; the same wallet must skip one target round. | 1.1.11 |
+| Profile and history | Uploads/playlists, personal global/local Vote History and real wallet activity. Delegator and payer are distinguished; event descriptions do not duplicate transfers. | 1.1.10 |
+| Local jukebox | Opened once for 100 JUKE, with joining by code/link and free live listening. The owner sets the playlist, 1–5-song rounds, a whole-number vote price (0 = free), limits and repeats. | 1.1.12 |
+| Local member and session management | Member removal, re-admission, leaving, pause/restart and permanent closing. Pending votes are refunded at the old session's price; past votes and limit usage are preserved. | 1.1.12.10–1.1.12.16 |
+| Staff panel | Separate access, broadcast/transaction/income monitoring, global/local separation and explicitly enabled local demo bot control. Staff do not link a wallet or join a local room through the application. | 1.1.13 |
+| Broadcast continuity | A chain timeline and, for a late keeper, a read flow that uses the same rotation. Payouts/refunds and opening new votes still depend on settlement through chain transactions. | 1.1.9.8, 2.7 |
 
-## Ücretler ve sorumluluklar
+## Fees and responsibilities
 
-| İşlem | JUKE | Alıcı |
+| Action | JUKE | Recipient |
 | --- | --- | --- |
-| Kayıt | 10 | Platform treasury |
-| Bireysel dinleme | 1 | Kayıtlı yükleyici |
-| Global normal oy | 1 / oy | Escrow sonrası yükleyici veya ödeyene tam iade |
-| Golden Vote | 10 | Hemen 1 yükleyici + 9 treasury |
-| Local oda açma | Bir kez 100 | Platform treasury |
-| Local oy | Sahibin seçtiği tam sayı; 0 ücretsiz | Escrow sonrası yükleyici veya ödeyene tam iade |
+| Registration | 10 | Platform treasury |
+| Individual listen | 1 | Registered uploader |
+| Normal global vote | 1 per vote | After escrow, the uploader, or a full refund to the payer |
+| Golden Vote | 10 | Immediately 1 to the uploader + 9 to the treasury |
+| Opening a local room | 100, once | Platform treasury |
+| Local vote | Whole number chosen by the owner; 0 = free | After escrow, the uploader, or a full refund to the payer |
 
-Uygulama ücretleri JUKE yakmaz; ERC-20 hassasiyeti 18 ondalık olarak kalır.
-Native gas ayrıdır. Ödeme öncesi mevcut ücret modeli kontrol edilir ve dağıtım
-bazında sonuç saklanır; eski ücret modeli ücretsiz yayını/bakiye okumayı/admin
-okumasını kapatmaz. Eski kontratlar güncellenmez; yeni model için global/local
-kontratlar birlikte yeniden dağıtılır ve API/web/keeper adresleri eşleştirilir.
+Application fees do not burn JUKE; ERC-20 precision remains 18 decimals.
+Native gas is separate. Before a payment, the current fee model is checked and the
+result is cached per deployment; an old fee model does not disable free broadcast,
+balance reads or admin reads. Old contracts are not upgraded; for the new model the
+global and local contracts are redeployed together and the API/web/keeper addresses
+are matched.
 
-## Sıralama ve resmî tanımın sınırı
+## Rankings and the limits of the official definition
 
-Üye tarafında kişisel **Vote History** vardır; önceki **Round History And Charts**
-ekranı PR #10 ile değiştirilmiştir. Staff panelinde şarkılar toplam normal oy,
-sonra ücretli dinleme, son eşitlikte artan şarkı ID'siyle; yükleyiciler aldıkları
-JUKE geliriyle sıralanır. Delege oylar normal oy toplamına bir kez dahil edilir.
-Kontratta tur bazlı oy, delege oy, dinleme ve kayıt zamanı okunabilir.
+Members have a personal **Vote History**; the previous **Round History And Charts**
+screen was replaced in PR #10. In the staff panel, songs are ranked by total normal
+votes, then by paid listens and, for a final tie, by ascending song ID; uploaders are
+ranked by the JUKE they earned. Delegated votes are counted once in the normal vote
+total. Per-round votes, delegated votes, listens and registration time can be read
+from the contract.
 
-Bu, [resmî proje tanımındaki](https://github.com/bouncmpe/capstone/issues/38)
-güncellik/etkileşim temelli genel şarkı-sahip sıralaması ve üye dönemsel chart
-beklentisinin bütünüyle uygulandığı iddiası değildir. Güncel kapsam ve önceki
-kararların değişimi wiki gereksinimlerinin **Version Changes** bölümündedir.
-Ek ödül havuzu veya yeni sıralama formülü uygulanmış gibi gösterilmez.
+This is not a claim that the general song/owner ranking based on recency/engagement
+and the periodic member charts expected in the
+[official project definition](https://github.com/bouncmpe/capstone/issues/38) are
+fully implemented. The current scope and changes to earlier decisions are in the
+**Version Changes** section of the wiki requirements. No extra reward pool or new
+ranking formula is presented as implemented.
 
-## Doğrulama ve açık işler
+## Validation and open work
 
-Main `180b0a4` için [CI çalışması](https://github.com/bahadirdemirel/Cmpe492-Project/actions/runs/50885377777)
-94 backend, 65 kontrat ve 65 frontend testini, frontend lint/build ve migration
-tutarlılığını doğrular. **224 test, kapsam yüzdesi veya tam tarayıcı kabulü değildir.**
-Bu belgeleri düzenlemek yeni bir uygulama test sonucu üretmez.
+The [CI run](https://github.com/bahadirdemirel/Cmpe492-Project/actions/runs/50885377777)
+for main `180b0a4` verifies 94 backend, 65 contract and 65 frontend tests, frontend
+lint/build and migration consistency. **224 tests are not a coverage percentage or
+full browser acceptance.** Editing these documents does not produce a new
+application test result.
 
-Yeni dağıtımda tam SC-01–SC-10, yeni ücretler ve Golden Vote'un MetaMask/ses
-kabulü; gerçek 24 saat çalışma; büyük geçmiş sorguları ve tarayıcı matrisi;
-üretim ağı/hosting/keeper/yedekleme ve operasyonel güvenlik kabulü açık işlerdir.
-Durum için [Wiki Test Report](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Report)
-ve [Roadmap](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Milestones-Roadmap) kullanılır.
+Open work includes: full SC-01–SC-10, the new fees and Golden Vote MetaMask/audio
+acceptance on a new deployment; real 24-hour operation; large history queries and a
+browser matrix; production network/hosting/keeper/backup and operational security
+acceptance. For status, use the [Wiki Test Report](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Test-Report)
+and the [Roadmap](https://github.com/bahadirdemirel/Cmpe492-Project/wiki/Milestones-Roadmap).
 
-Mobil güncel web kapsamına taşınmamış önceki prototiptir. Ham MP3 yükleme, QR
-davet, ayrı ticari hesaplar, ek ödül havuzu ve ayrı promosyon ürünü mevcut web
-kapsamında değildir. Local odalar ve Golden Vote uygulanmıştır.
+Mobile is an earlier prototype that has not been brought to the current web scope.
+Raw MP3 upload, QR invitations, separate commercial accounts, an extra reward pool
+and a separate promotion product are not part of the current web scope. Local rooms
+and Golden Vote are implemented.
 
-Güncel kullanım/test bağlantıları [belge dizinindedir](README.md). Sabit 10/60
-dakikalık, süreye sığdırmalı seçim eski sürüme aittir; geçerli bir deploy ayarı
-değildir. Eski QA kayıtları güncel kabul sonuçları yerine kullanılmamalıdır.
+Current usage/test links are in the [documentation index](README.md). Fixed 10/60-minute
+selection that fits songs into a time budget belongs to the old version; it is not a
+valid deployment setting. Old QA records must not be used in place of current
+acceptance results.

@@ -1,52 +1,56 @@
-# Google Drive ses bağlantıları
+# Google Drive audio links
 
-Upload → **Audio URL** alanı `https://drive.google.com/file/d/<id>/view`
-paylaşım bağlantılarını kabul eder. Dosya **Bağlantıya sahip olan herkes →
-Görüntüleyen** olarak paylaşılmalı; **20 MB'dan küçük**, desteklenen bir ses
-dosyası ve kayıt için **15–300 saniye** uzunlukta olmalıdır.
+The Upload → **Audio URL** field accepts `https://drive.google.com/file/d/<id>/view`
+sharing links. The file must be shared as **Anyone with the link →
+Viewer**; it must be a supported audio file **smaller than 20 MB**, and the
+recording must be **15–300 seconds** long to register.
 
-## Yükleme ve dinleme
+## Uploading and listening
 
-1. Uygulama hesabıyla giriş yapıp eşleşen cüzdanı bağla.
-2. Audio URL alanına dosyanın paylaşım bağlantısını yapıştır.
-3. **Check audio URL** ile doğrula. Bağlantı standart Drive ses adresine dönüşmeli
-   ve gerçek süre okunmalı. Başlık ve sanatçıyı doldur.
-4. **Register URL from wallet** işlemini onayla: **10 JUKE** doğrudan platform
-   treasury cüzdanına gider. Kayıt veya gelir dağıtımı JUKE yakmaz.
-5. Yeni kayıt Library ve Profile'da görünmeli. Başka bir kullanıcı bireysel
-   dinleme aldığında **1 JUKE** kayıtlı yükleyiciye gider. Global canlı yayın
-   ücretsizdir; normal global oy **1 JUKE**'dir. Üç şarkılık tur ve art arda
-   tekrar yasağı Drive kayıtlarına da uygulanır.
+1. Sign in with the application account and connect the matching wallet.
+2. Paste the file's sharing link into the Audio URL field.
+3. Validate it with **Check audio URL**. The link should be converted to the
+   standard Drive audio address and the actual duration should be read. Fill in
+   the title and artist.
+4. Confirm **Register URL from wallet**: **10 JUKE** goes directly to the platform
+   treasury wallet. Neither registration nor revenue distribution burns JUKE.
+5. The new registration should appear in Library and Profile. When another user
+   buys an individual listen, **1 JUKE** goes to the registered uploader. The global
+   live broadcast is free; a normal global vote costs **1 JUKE**. The three-song
+   round and the ban on back-to-back repeats also apply to Drive recordings.
 
-Suno/Drive bağlantılarının herkese açık olması, dosyanın uygulama dışında
-alınmasını engellemez. Kaynak dosyayı silmek veya paylaşımı kapatmak oynatımı bozar.
+Public Suno/Drive links do not prevent the file from being downloaded outside the
+application. Deleting the source file or turning off sharing breaks playback.
 
-## Sesin sunulması
+## How the audio is served
 
-Drive önizleme sayfası HTML döndürür. Doğrudan indirme bağlantıları tarayıcıda
-çapraz kaynak hatası verebildiği için API public dosyayı
-`GET/HEAD /api/sources/drive/audio/?id=<file-id>` üzerinden akıtır. MP3 API diskine,
-veritabanına veya bir medya kütüphanesine kaydedilmez. Zincirde kalıcı olan adres
-Google'ın public ses adresidir; API'nin yerel adresi zincire yazılmaz.
+The Drive preview page returns HTML. Because direct download links can trigger
+cross-origin errors in the browser, the API streams the public file through
+`GET/HEAD /api/sources/drive/audio/?id=<file-id>`. The MP3 is not saved to the API's
+disk, the database or a media library. The address stored permanently on the chain
+is Google's public audio address; the API's local address is not written to the chain.
 
-Relay sabit Google hostunu ve geçerli dosya kimliklerini kabul eder. Yönlendirme
-takip etmez; Google oturum çerezleri veya kullanıcı kimlik bilgileri göndermez.
-İstekler sınırlandırılır; tek byte-range ile ileri/geri konuma gitme desteklenir.
-Özel/giriş isteyen dosyalar, ses olmayan yanıtlar ve büyük dosyalar reddedilir.
-Bağlantı kapandığında upstream akışı kapanır.
+The relay accepts only the fixed Google host and valid file IDs. It does not follow
+redirects, and it does not send Google session cookies or user credentials.
+Requests are bounded; seeking forward and backward with a single byte range is
+supported. Private or sign-in-only files, non-audio responses and large files are
+rejected. The upstream stream is closed when the connection closes.
 
-Güncel API'yi ve frontend'in `VITE_API_URL` ayarını kullan. Drive relay'i kendi
-başına yeni bir migration veya kontrat gerektirmez; güncel ücret modeline geçiş
-ise [README'deki](../README.md#setup) yeni kontrat dağıtımını gerektirir.
+Use the current API and the frontend's `VITE_API_URL` setting. The Drive relay does
+not need a new migration or contract by itself; moving to the current fee model,
+however, requires the new contract deployment described in the [README](../README.md#setup).
 
-## Kabul kontrolleri
+## Acceptance checks
 
-- Public bir ses dosyasını doğrula, kaydet, bireysel ve canlı yayında oynat.
-  Dinleme ve kayıt ücretlerini [ödeme rehberiyle](PAYMENT-TESTS.md) karşılaştır.
-- Tarayıcı ağ panelinde seek isteğinin `206` ve doğru `Content-Range` döndürdüğünü,
-  HEAD yanıtının uygun tür/boyut bilgisi içerdiğini kontrol et.
-- Geçersiz dosya kimliği, klasör bağlantısı, özel dosya, HTML yanıtı, büyük dosya
-  ve çoklu range isteğini dene. Ses doğrulaması başarısızsa kayıt onayına ilerleme.
-- Backend testleri relay için public akış, seek, boyut sınırı, HEAD,
-  yönlendirme engeli ve bağlantı kapanması durumlarını kapsar. Tekrar çalıştırmak
-  için `backend/` sanal ortamında `python manage.py test` kullan.
+- Validate a public audio file, register it, and play it both as an individual
+  listen and in the live broadcast. Compare the listen and registration fees with
+  the [payment guide](PAYMENT-TESTS.md).
+- In the browser's network panel, check that a seek request returns `206` with the
+  correct `Content-Range`, and that the HEAD response contains suitable type/size
+  information.
+- Try an invalid file ID, a folder link, a private file, an HTML response, a large
+  file and a multi-range request. If audio validation fails, do not proceed to the
+  registration confirmation.
+- Backend tests cover public streaming, seeking, the size limit, HEAD, redirect
+  blocking and connection closing for the relay. To run them again, use
+  `python manage.py test` in the `backend/` virtual environment.
