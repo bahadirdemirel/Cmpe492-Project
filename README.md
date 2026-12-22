@@ -31,7 +31,7 @@ Registration costs 10 JUKE paid directly to the configured platform treasury. No
 Global listening is free. Public URLs can also be accessed outside this application;
 this is an interface-level paid listening flow, not DRM or private external hosting.
 
-**Detailed Turkish setup, scenarios and acceptance checks:** [docs/WEB-TESTING.md](docs/WEB-TESTING.md).
+**Detailed setup, scenarios and acceptance checks:** [docs/WEB-TESTING.md](docs/WEB-TESTING.md).
 
 **Whole-JUKE payment, revenue distribution and zero-burn acceptance checks:** [docs/PAYMENT-TESTS.md](docs/PAYMENT-TESTS.md).
 

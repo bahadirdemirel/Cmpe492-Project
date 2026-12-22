@@ -1,4 +1,4 @@
-# Jukebox mobile
+# RadioJuke mobile
 
 React Native + Expo prototype for the same Django API and CommunityJukebox
 registry/token deployment as `frontend/`. It retains the individual playback
@@ -22,9 +22,9 @@ using the browser's injected wallet.
   does not register its uploader on-chain or make it eligible for payment.
 
 Two launch modes are available. `npm.cmd start` (or `npm.cmd run start:go`) targets
-Expo Go; `npm.cmd run start:dev` targets the installed Jukebox development build. Expo Go must support
+Expo Go; `npm.cmd run start:dev` targets the installed RadioJuke development build. Expo Go must support
 SDK 58, matching this project. Wallet callbacks use Expo Go's launch URI in Expo
-Go and `jukebox://` in the Jukebox development build. Internet access is needed
+Go and `jukebox://` in the RadioJuke development build. Internet access is needed
 for WalletConnect's relay even when Django and Hardhat are local. Wallet signing
 and return behavior still need validation on the device used for testing.
 
@@ -139,7 +139,7 @@ app, and starts Metro. Subsequent development sessions can use:
 npm.cmd run start:dev
 ```
 
-Open the installed **Jukebox development app**. Scan Metro's development-build QR
+Open the installed **RadioJuke development app**. Scan Metro's development-build QR
 code when using a physical device. Restart Metro after changing `.env` values.
 
 ### Running with Expo Go
@@ -153,7 +153,7 @@ npm.cmd run start:go -- --clear --port 8081 --host lan
 In an Expo Go version compatible with SDK 58, scan the new Expo Go QR code or
 open `exp://<PC-LAN-IP>:8081` using its manual URL entry. The `exp://` URL is the
 Expo Go project address; the `/api/` and `/chain-rpc` URLs above remain HTTP
-service addresses. A QR generated in development-build mode targets Jukebox.
+service addresses. A QR generated in development-build mode targets RadioJuke.
 
 ### Physical Android phone
 
@@ -164,7 +164,7 @@ phone and PC on the same Wi-Fi. Start Metro with `npm.cmd start -- --clear`, the
 open `http://<PC-LAN-IP>:8081/api/health/` in the phone's browser and confirm that
 it returns `{"status":"ok"}`.
 
-Install **Jukebox's development build on the phone**. You can connect it by USB,
+Install **RadioJuke's development build on the phone**. You can connect it by USB,
 enable USB debugging on the phone, and select that device with:
 
 ```powershell
@@ -178,7 +178,7 @@ the phone's browser over Wi-Fi. The route serves only that file. The emulator's
 x86_64 build is not suitable for ARM64 phones. Open **RadioJuke**, then select Metro's running development server or
 enter `http://<PC-LAN-IP>:8081` in its development launcher (use the actual port
 printed by Metro). Select the launch mode that matches the app installed on the
-phone: `npm.cmd run start:dev` for Jukebox or `npm.cmd start` for Expo Go.
+phone: `npm.cmd run start:dev` for RadioJuke or `npm.cmd start` for Expo Go.
 MetaMask Mobile should be installed on the same phone for app-to-app wallet signing.
 
 On macOS, `npm run ios` builds the iOS app with Xcode. On Windows, an iOS development
@@ -193,7 +193,7 @@ account and Apple signing configuration. `eas.json` includes `development`,
 3. Add/select Hardhat Local in MetaMask Mobile: chain ID `31337`, symbol `ETH`,
    RPC URL matching the device-accessible address above.
 4. Import a funded test account from the Hardhat node output into MetaMask Mobile.
-5. Return to Jukebox, claim **1,000 JUKE** if eligible, then approve a **1 JUKE**
+5. Return to RadioJuke, claim **1,000 JUKE** if eligible, then approve a **1 JUKE**
    payment for a registered song. That JUKE goes directly to its registered uploader.
 6. The app waits for mining, asks Django to verify the receipt, and opens its signed
    stream in a native player with progress and Stop. There are no seek/replay controls.
