@@ -5,7 +5,7 @@ export function AuthLayout({ title, subtitle, children, footer }) {
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <p className="brand"><LogoMark /><span className="brand-name">Jukebox</span><span className="brand-sub">Community Radio</span></p>
+        <p className="brand"><LogoMark /><span className="brand-name">RadioJuke</span><span className="brand-sub">Community Radio</span></p>
         <h1>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}
         {children}

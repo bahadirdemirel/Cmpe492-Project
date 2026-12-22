@@ -33,10 +33,10 @@ export function AppHeader({ tabs, tab, setTab, onAir, user, onLogout, menuOpen, 
   return <header className="app-header">
     <div className="header-inner">
       <div className="brand-block">
-        <button type="button" className="brand-button" onClick={() => openPage('live')}><LogoMark /><span className="brand-name">Jukebox</span><span className="brand-sub">Community Radio</span></button>
+        <button type="button" className="brand-button" onClick={() => openPage('live')}><LogoMark /><span className="brand-name">RadioJuke</span><span className="brand-sub">Community Radio</span></button>
         <span className={`on-air ${onAir ? '' : 'off'}`}><span className="dot" />{onAir ? 'Live' : 'Off air'}</span>
       </div>
-      <nav className="main-tabs" aria-label="Jukebox sections">{sections.map(name =>
+      <nav className="main-tabs" aria-label="RadioJuke sections">{sections.map(name =>
         <button key={name} type="button" className={tab === name ? 'on' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => openPage(name)}>{TAB_LABELS[name]}</button>)}
       </nav>
       <div className="account" ref={menuRef}>

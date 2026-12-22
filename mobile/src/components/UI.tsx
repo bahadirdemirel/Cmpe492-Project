@@ -44,7 +44,7 @@ export function AuthLayout({ title, subtitle, children, footer }: PropsWithChild
   return <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={styles.authPage} keyboardShouldPersistTaps="handled">
       <View style={styles.authCard}>
-        <Body style={[styles.brand, styles.authBrand]}>Jukebox</Body>
+        <Body style={[styles.brand, styles.authBrand]}>RadioJuke</Body>
         <Body style={styles.title} accessibilityRole="header">{title}</Body>
         <Body style={styles.muted}>{subtitle}</Body>
         {children}

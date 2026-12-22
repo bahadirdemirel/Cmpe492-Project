@@ -1,5 +1,5 @@
 ---
-name: Task / Görev Takibi
+name: Task / Task Tracking
 about: Schema for a new task
 title: '[TASK] '
 labels: ''

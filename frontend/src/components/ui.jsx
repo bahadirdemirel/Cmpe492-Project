@@ -1,4 +1,4 @@
-// Small presentational pieces shared by the jukebox screens. Inline SVG only: the app works offline.
+// Small presentational pieces shared by the RadioJuke screens. Inline SVG only: the app works offline.
 
 export function LogoMark() {
   return <span className="logo-mark" aria-hidden="true">

@@ -85,7 +85,7 @@ export default function DashboardPage() {
   return (
     <div className="dashboard">
       <header className="topbar">
-        <p className="brand">Jukebox</p>
+        <p className="brand">RadioJuke</p>
         <div className="topbar-user">
           <span className="muted">
             Signed in as <strong>{user.username}</strong>

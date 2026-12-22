@@ -1,105 +1,110 @@
-# Beş hesaplı yerel demo rehberi
+# Five-account local demo guide
 
-Bu rehber kök klasördeki güncel `npm run demo` akışını kullanır. Global yayın
-sabit dakikalık dilimler yerine **üç tam şarkılık turlardan** oluşur. Ücretlerin
-ayrıntılı kabul testleri [PAYMENT-TESTS.md](PAYMENT-TESTS.md) dosyasındadır.
+This guide uses the current `npm run demo` flow from the repository root. The
+global broadcast consists of **three-whole-song rounds** instead of fixed
+minute-long slots. Detailed fee acceptance tests are in [PAYMENT-TESTS.md](PAYMENT-TESTS.md).
 
-## Başlatma
+## Starting
 
-1. [README kurulumunu](../README.md#setup) tamamla; kontrat, API ve web bağımlılıkları kurulu olmalı.
-2. Depo kökünde `npm.cmd run demo` çalıştır (PowerShell dışındaki ortamlarda `npm run demo`).
-3. Başlangıç çıktısından web/API/RPC adreslerini ve yeni kontrat adreslerini al.
-   Varsayılanlar web `http://localhost:5173`, API `http://localhost:8000/api`,
-   RPC `http://127.0.0.1:8545`, chain ID `31337`'dir. `DEMO_WEB_URL`,
-   `DEMO_API_URL`, `DEMO_RPC_URL` ayarlanmışsa çıktıda gösterilen değerleri kullan.
+1. Complete the [README setup](../README.md#setup); the contract, API and web dependencies must be installed.
+2. Run `npm.cmd run demo` in the repository root (`npm run demo` outside PowerShell).
+3. Take the web/API/RPC addresses and the new contract addresses from the startup output.
+   The defaults are web `http://localhost:5173`, API `http://localhost:8000/api`,
+   RPC `http://127.0.0.1:8545` and chain ID `31337`. If `DEMO_WEB_URL`,
+   `DEMO_API_URL` or `DEMO_RPC_URL` are set, use the values shown in the output.
 
-Başlatıcı yeni bir yerel zincir açar, güncel global/local kontratları dağıtır,
-`backend/demo.sqlite3` demo veritabanını sıfırlar, 10 örnek şarkıyı kaydeder ve
-API, web, keeper ile demo botlarını başlatır. Normal `backend/db.sqlite3`
-değiştirilmez. Üretilen WAV dosyaları yerel API'den sunulur; örnek sesler için
-harici barındırma servisi gerekmez.
+The launcher opens a new local chain, deploys the current global/local contracts,
+resets the `backend/demo.sqlite3` demo database, registers 10 sample songs and
+starts the API, web, keeper and demo bots. The normal `backend/db.sqlite3` is not
+changed. The generated WAV files are served by the local API; the sample audio
+does not need an external hosting service.
 
-## Hesaplar ve MetaMask
+## Accounts and MetaMask
 
-| Uygulama hesabı | Şifre | Hardhat hesap indeksi | Yüklediği şarkılar |
+| Application account | Password | Hardhat account index | Uploaded songs |
 | --- | --- | --- | --- |
 | demo1 | demo.user!1 | 1 | JukeBoxDemo1, JukeBoxDemo6 |
 | demo2 | demo.user!1 | 2 | JukeBoxDemo2, JukeBoxDemo7 |
 | demo3 | demo.user!1 | 3 | JukeBoxDemo3, JukeBoxDemo8 |
 | demo4 | demo.user!1 | 4 | JukeBoxDemo4, JukeBoxDemo9 |
 | demo5 | demo.user!1 | 5 | JukeBoxDemo5, JukeBoxDemo10 |
-| admin | admin | Cüzdan bağlamaz | Admin paneli |
+| admin | admin | No wallet linked | Admin panel |
 
-1. MetaMask'a başlangıç çıktısındaki RPC ve chain ID ile yerel demo ağını ekle.
-2. Gerekli test cüzdanını Hardhat'ın başlangıç çıktısındaki private key ile içe
-   aktar. Hesap indeksi ile adresi karşılaştır; uygulama hesabının şifresi,
-   cüzdan adresi veya recovery phrase private key yerine kullanılamaz. Hesap
-   zaten ekliyse yeniden import yerine mevcut hesabı seç.
-3. Uygulamada demoN ile giriş yap, MetaMask'ta aynı hesabı seç ve bağlan.
-   Wallet JUKE alanı sayı göstermeli. Yanlış RPC uyarısında yalnızca ağ adını
-   değil, seçili ağın RPC adresini düzelt.
-4. Tek Chrome profilindeki sekmeler MetaMask'ın seçili hesabını paylaşır.
-   Sırayla beş hesapla işlem yapmak yeterlidir. Aynı anda farklı aktif cüzdanlar
-   göstermek için beş ayrı tarayıcı profili ve her profilde ilgili demo oturumu kullan.
-5. Yeniden başlatılan yerel zincirde eski nonce hatası olursa yalnızca bu test
-   ağı için MetaMask **Clear activity tab data** seçeneğini kullan.
+1. Add the local demo network to MetaMask with the RPC and chain ID from the startup output.
+2. Import the test wallet you need with its private key from Hardhat's startup
+   output. Compare the account index with the address; the application account's
+   password, the wallet address or a recovery phrase cannot be used instead of the
+   private key. If the account is already added, select it instead of importing it again.
+3. Sign in to the application as demoN, select the same account in MetaMask and connect.
+   The Wallet JUKE field should show a number. If a wrong-RPC warning appears, fix
+   the selected network's RPC address, not only the network name.
+4. Tabs in a single Chrome profile share MetaMask's selected account. Working with
+   the five accounts one after another is enough. To show different active wallets
+   at the same time, use five separate browser profiles with the matching demo
+   session in each.
+5. If a restarted local chain causes an old nonce error, use MetaMask's
+   **Clear activity tab data** option for this test network only.
 
-Her demo cüzdanı başlangıçta 1000 JUKE alır ve iki şarkı kaydına toplam 20 JUKE
-öder. Oylamadan önce net başlangıcı **980 JUKE**'dir. Platform treasury'si Hardhat
-hesap 17, üyelik imzacısı 18, keeper 19'dur. On şarkının kayıt geliri platforma
-**100 JUKE** getirir; başlangıç toplam arzı **5000 JUKE**'dir. Ek faucet talepleri
-arzı artırır; ücretler ve gelir dağıtımı artırmaz veya yakmaz.
+Each demo wallet starts with 1000 JUKE and pays 20 JUKE in total for its two song
+registrations. Before voting, its net starting balance is **980 JUKE**. The platform
+treasury is Hardhat account 17, the membership signer is 18 and the keeper is 19.
+The registration fees of the ten songs bring the platform **100 JUKE**; the initial
+total supply is **5000 JUKE**. Extra faucet claims increase the supply; fees and
+revenue distribution neither increase it nor burn it.
 
-Bunlar herkese açık Hardhat test hesapları ve yalnızca yerel demo şifreleridir.
-Bu cüzdanlarda gerçek varlık tutma. Native test ETH gas içindir; JUKE bakiyesinden
-ayrıdır. Admin hesabı dinleyici sayfalarını kullanmaz ve cüzdan bağlamaz.
+These are public Hardhat test accounts and local-only demo passwords. Do not hold
+real assets in these wallets. Native test ETH is for gas and is separate from the
+JUKE balance. The admin account does not use the listener pages and does not link
+a wallet.
 
-## Otomatik açılış senaryosu
+## Automatic opening scenario
 
-| Şarkı | Süre | Yükleyici |
+| Song | Duration | Uploader |
 | --- | --- | --- |
-| Demo1 / Demo6 | 40 / 25 saniye | demo1 |
-| Demo2 / Demo7 | 45 / 55 saniye | demo2 |
-| Demo3 / Demo8 | 35 / 20 saniye | demo3 |
-| Demo4 / Demo9 | 30 / 60 saniye | demo4 |
-| Demo5 / Demo10 | 50 / 40 saniye | demo5 |
+| Demo1 / Demo6 | 40 / 25 seconds | demo1 |
+| Demo2 / Demo7 | 45 / 55 seconds | demo2 |
+| Demo3 / Demo8 | 35 / 20 seconds | demo3 |
+| Demo4 / Demo9 | 30 / 60 seconds | demo4 |
+| Demo5 / Demo10 | 50 / 40 seconds | demo5 |
 
-- Tur 1, **Demo1 → Demo2 → Demo3** çalar; toplam 120 saniyedir.
-- Bu tur sırasında birer oy gelir: demo1 → Demo7, demo3 → Demo9,
-  demo5 → Demo7, demo2 → Demo8, demo4 → Demo10. Her oy **1 JUKE**'dir.
-- Tur 2, **Demo7 → Demo9 → Demo8** çalar. Demo7 iki oyla öndedir;
-  eşit oylarda önce oy alan şarkı kazanır. Demo10 dördüncü kalır ve demo4'e
-  **1 JUKE** iade edilir. Seçilenlerin yükleyicilerine **2 / 1 / 1 JUKE** gider.
-- Yalnızca bu işlemler varsa, sonuçlandırma tamamlanınca demo1–demo5 bakiyeleri
-  sırasıyla **979 / 981 / 980 / 981 / 979 JUKE** olur. Platform 100, arz 5000
-  kalır. Başka tur ödemeleri veya faucet varsa bu sabit bakiyeleri kullanma.
-- Üçüncü turdan itibaren botlar oy verebilir, dinleyebilir ve Golden Vote alabilir.
+- Round 1 plays **Demo1 → Demo2 → Demo3**, 120 seconds in total.
+- During this round one vote each arrives: demo1 → Demo7, demo3 → Demo9,
+  demo5 → Demo7, demo2 → Demo8, demo4 → Demo10. Each vote costs **1 JUKE**.
+- Round 2 plays **Demo7 → Demo9 → Demo8**. Demo7 leads with two votes; on equal
+  votes, the song that was voted for first wins. Demo10 comes fourth and demo4 is
+  refunded **1 JUKE**. The uploaders of the selected songs receive **2 / 1 / 1 JUKE**.
+- If only these transactions take place, after settlement the demo1–demo5 balances
+  are **979 / 981 / 980 / 981 / 979 JUKE** respectively. The platform stays at 100
+  and the supply at 5000. If other round payments or faucet claims happened, do not
+  use these fixed balances.
+- From round three onward, the bots may vote, listen and buy a Golden Vote.
 
-Keeper tur geçişlerini ve ödeme/iade gruplarını otomatik tamamlar. Sonuçlandırma
-bekliyorsa admin panelindeki sistem durumuna ve keeper çıktısına bak.
+The keeper completes round transitions and payout/refund batches automatically. If
+settlement is waiting, check the system status in the admin panel and the keeper output.
 
-## Manuel test için kontrolü alma
+## Taking control for manual tests
 
-1. Admin panelindeki **Demo Users** anahtarını kapat veya başka terminalde
-   `npm.cmd run demo:bots:pause` çalıştır. Durum için `demo:bots:status`, yeniden
-   başlatmak için `demo:bots:resume` kullan.
-2. Duraklatma ilk turdaki sabit ikinci-tur senaryosunu iptal etmez. Onun bitmesini
-   bekle; manuel oy ve Golden Vote testini üçüncü veya daha sonraki temiz turda yap.
-   Daha önce gönderilmiş bot işlemleri de kesinleşebilir.
-3. Test edeceğin hedef turu, başlangıç bakiyelerini ve uygun şarkıları kaydet.
-   Çalan üç şarkı sonraki turda tekrar seçilemez; oylama bitişten 15 saniye önce kapanır.
-4. [Ödeme senaryolarını](PAYMENT-TESTS.md) kullan: kayıt 10, dinleme 1,
-   normal oy 1, local oda 100, Golden Vote 10 JUKE (1 yükleyici + 9 platform).
-5. [Birleşik özellik testleriyle](COMBINED-FEATURE-TESTS.md) favori taslağı,
-   playlist sırası, local üyeler, işlem geçmişi ve admin ayrımını dene.
+1. Turn off the **Demo Users** switch in the admin panel, or run
+   `npm.cmd run demo:bots:pause` in another terminal. Use `demo:bots:status` for the
+   status and `demo:bots:resume` to restart them.
+2. Pausing does not cancel the fixed second-round scenario from the first round.
+   Wait for it to finish; do manual vote and Golden Vote tests in the third or a
+   later clean round. Bot transactions that were already sent may still be confirmed.
+3. Note the target round you will test, the starting balances and the eligible songs.
+   The three songs that are playing cannot be selected again in the next round;
+   voting closes 15 seconds before the end.
+4. Use the [payment scenarios](PAYMENT-TESTS.md): registration 10, listen 1,
+   normal vote 1, local room 100, Golden Vote 10 JUKE (1 uploader + 9 platform).
+5. Use the [combined feature tests](COMBINED-FEATURE-TESTS.md) to try the favorites
+   draft, playlist order, local members, transaction history and admin separation.
 
-Başlatıcı favori listeleri, kişisel playlistler veya önceden açılmış local oda
-hazırlamaz; ilgili senaryoda bunları kullanıcı arayüzünden oluştur.
+The launcher does not prepare favorite lists, personal playlists or a pre-opened
+local room; create these through the user interface in the relevant scenario.
 
-## Kapatma ve yeniden başlatma
+## Stopping and restarting
 
-Demoyu başlattığın terminalde Ctrl+C kullan. Tekrar `npm run demo` çalıştırmak
-zinciri ve demo verilerini yeniler; eski oda kodları, kontrat adresleri ve işlem
-hash'leri yeni dağıtımda geçerli değildir. Yeni adresleri kullan ve gerektiğinde
-MetaMask'ın yerel ağ etkinlik verilerini temizle. Genel web kontrolleri için
-[WEB-TESTING.md](WEB-TESTING.md), local kurallar için [LOCAL-JUKEBOX.md](LOCAL-JUKEBOX.md).
+Press Ctrl+C in the terminal where you started the demo. Running `npm run demo`
+again renews the chain and the demo data; old room codes, contract addresses and
+transaction hashes are not valid in the new deployment. Use the new addresses and
+clear MetaMask's local network activity data when needed. For general web checks
+see [WEB-TESTING.md](WEB-TESTING.md); for local rules see [LOCAL-JUKEBOX.md](LOCAL-JUKEBOX.md).
